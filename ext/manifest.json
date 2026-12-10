@@ -58,6 +58,7 @@
     },
     {
       "matches": [
+        "https://stockfish-arrow.github.io/*",
         "https://omnigmd.github.io/stockfish-arrow/*"
       ],
       "js": [
