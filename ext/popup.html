@@ -125,6 +125,7 @@
 .cc-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cc-info b { font-size: 13px; color: var(--bold, #fff); }
 .cc-info small { font-size: 11.5px; opacity: .7; line-height: 1.35; }
+  .fx-vol { width: 120px; accent-color: #81b64c; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -281,6 +282,14 @@
     <div class="row">
       <label class="name" for="fxBoard">Capture &amp; Checkmate Effects</label>
       <div class="switch"><input type="checkbox" id="fxBoard"><label for="fxBoard"><span></span></label></div>
+    </div>
+    <div class="row">
+      <label class="name" for="fxSound">Cinematic Sounds</label>
+      <div class="switch"><input type="checkbox" id="fxSound"><label for="fxSound"><span></span></label></div>
+    </div>
+    <div class="row">
+      <label class="name" for="fxVol">Effects Volume</label>
+      <input type="range" id="fxVol" min="0" max="100" step="5" class="fx-vol">
     </div>
     <div class="row">
       <label class="name" for="fxGhost">Ghost Piece</label>

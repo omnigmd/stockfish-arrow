@@ -234,7 +234,7 @@ body{padding-left:146px}
   </nav>
   <div class="side-cta">
     <a class="btn" href="#play">Analyze</a>
-    <a class="btn gray" href="#extension">Get v7.3</a>
+    <a class="btn gray" href="#extension">Get v7.4</a>
   </div>
   <div class="side-foot">Free · runs in your browser · Stockfish 19</div>
 </aside>
@@ -512,7 +512,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 </style>
 <main id="v-extension" class="view"><div class="wrap">
   <div class="page-head">
-    <h1>Stockfish Arrow <span class="vtag">v7.3</span> for Chrome</h1>
+    <h1>Stockfish Arrow <span class="vtag">v7.4</span> for Chrome</h1>
     <p>Stockfish 19 on Chess.com, Lichess and now any chess board in a tab, like Discord's Chess in the Park: best-move arrows that explain why each move is best, an eval bar, Game Review, puzzles made from your own mistakes, and an AI Coach you can ask anything. No extension needed for this site's own board.</p>
   </div>
 
@@ -555,7 +555,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
   </div>
 
   <div class="steps">
-    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow-v7.3.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
+    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow-v7.4.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
     <div class="step"><h3>Open Chrome's extensions page</h3><p>Type <code>chrome://extensions</code> in the address bar (websites aren't allowed to link there) and turn on <b>Developer mode</b> in the top right.</p>
       <div class="acts"><button class="btn small gray" data-copy="chrome://extensions">Copy chrome://extensions</button><span class="dlmsg" data-copied></span></div></div>
     <div class="step"><h3>Load the extension</h3><p>Click <b>Load unpacked</b> and pick the <b>inner</b> <code>stockfish-arrow</code> folder, the one with <code>manifest.json</code> inside.</p>
@@ -690,7 +690,12 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 <main id="v-changelog" class="view"><div class="wrap"><div class="cl">
   <h1>What's new</h1>
   <p>Every update to Stockfish Arrow and this site.</p>
-  <div class="rel new"><h2>v7.3 <span class="tag">Latest</span></h2><time>December 2026</time><ul>
+  <div class="rel new"><h2>v7.4 <span class="tag">Latest</span></h2><time>December 2026</time><ul>
+    <li><b>Cinematic board effects.</b> A new particle engine draws over the board: captures send out hot sparks, tumbling shards, smoke, embers and a shockwave, and the board shakes. Checks pulse red around the king, castling slams down with dust, and promotions get a pillar of gold light.</li>
+    <li><b>Checkmate finale.</b> A beat of slow motion, a vignette, turning god rays, layered shockwaves, fireworks and confetti cannons.</li>
+    <li><b>Cinematic sounds.</b> New impact, check, castle, promotion and checkmate sounds made live in your browser, with stereo panning and reverb, layered on top of the site's own sounds. Adjust them with the Effects Volume slider or turn them off.</li>
+  </ul></div>
+  <div class="rel"><h2>v7.3</h2><time>December 2026</time><ul>
     <li><b>Board effects on Chess.com.</b> Captured pieces burst into shards, and checkmate sets off confetti, a gold ring and a red # on the mated king, all drawn right on the board. You can turn them off under Board Effects.</li>
     <li><b>Smoother eval bar.</b> It glides into place with a glowing edge and flashes when the advantage swings.</li>
     <li><b>Panel polish.</b> Full-width tabs with an animated underline, and buttons sized and shaded like Chess.com's.</li>
@@ -2135,7 +2140,7 @@ const scr = (() => {
 scr.init();
 
 // ------------------------------------------------------------- downloads
-const EXT_FILES = ['manifest.json', 'background.js', 'offscreen.html', 'offscreen.js', 'content.js', 'lib/theme.js', 'site-sync.js', 'content.css', 'popup.html', 'popup.js',
+const EXT_FILES = ['manifest.json', 'background.js', 'offscreen.html', 'offscreen.js', 'content.js', 'lib/theme.js', 'lib/vfx.js', 'lib/sfx.js', 'site-sync.js', 'content.css', 'popup.html', 'popup.js',
   'puzzles.html', 'puzzles.js', 'puzzles.css', 'stats.html', 'stats.js', 'stats.css', 'scan.js', 'scan.css', 'ai.html', 'ai.js', 'ai.css',
   'icons/icon16.png', 'icons/icon48.png', 'icons/icon128.png',
   'lib/chess.js', 'lib/openings.js', 'lib/explain.js', 'lib/pieces.js', 'lib/vision.js', 'lib/CHESSJS-LICENSE.txt', 'lib/OPENINGS-LICENSE.txt', 'lib/PIECES-LICENSE.txt',
@@ -2200,7 +2205,7 @@ async function buildAndSave(kind) {
       (m) => { bar.style.width = (50 + m.percent / 2) + '%'; });
     bar.style.width = '100%';
     msg.textContent = 'Confirm the download to save the file.';
-    await api.save({ filename: kind === 'full' ? 'stockfish-arrow-v7.3.zip' : 'stockfish-arrow-v7.3-lite.zip', data: blob });
+    await api.save({ filename: kind === 'full' ? 'stockfish-arrow-v7.4.zip' : 'stockfish-arrow-v7.4-lite.zip', data: blob });
     msg.textContent = 'Saved. Now follow the steps below.';
   } catch (e) {
     const code = e && e.code;

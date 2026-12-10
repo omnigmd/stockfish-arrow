@@ -12,7 +12,7 @@
   const DEFAULTS = {
     enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true,
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
-    arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, bestColor: '',
+    arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
   // Move classifications, coloured like Chess.com's Game Review
   const CLASS_COLOR = { best: '#81b64c', brilliant: '#26c2a3', great: '#749bbf', book: '#a88865' };
@@ -55,11 +55,14 @@
   // ---------------------------------------------------------------- settings
   chrome.storage.sync.get(DEFAULTS, (s) => {
     settings = { ...DEFAULTS, ...s };
+    if (globalThis.SFA_SFX) globalThis.SFA_SFX.volume((settings.fxVol ?? 70) / 100);
     refresh(true);
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'sync') return;
     for (const k in changes) settings[k] = changes[k].newValue;
+    if ('fxVol' in changes && globalThis.SFA_SFX) globalThis.SFA_SFX.volume((settings.fxVol ?? 70) / 100);
+    if ('fxBoard' in changes && settings.fxBoard === false && globalThis.SFA_VFX) globalThis.SFA_VFX.clear();
     const engineChanged = ['depth', 'multipv', 'side', 'enabled'].some((k) => k in changes);
     if ('explain' in changes || 'threats' in changes) explKey = '';
     if (['arrowTheme', 'fxComet', 'fxSparkles', 'fxGhost', 'bestColor', 'hintMode'].some((k) => k in changes)) { arrowSig = ''; lastHintKey = ''; }
@@ -612,54 +615,71 @@
     if (ms) setTimeout(() => g.remove(), ms);
     return g;
   };
-  function captureBurst(sq, side) {
-    const [x, y] = squareCenter(sq);
-    const cols = side === 'w' ? ['#ffffff', '#ece9e3', '#c9c6bf'] : ['#4a4743', '#262421', '#6b6863'];
-    let h = `<circle class="sfa-fx-ring" cx="${x}" cy="${y}" r="30" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="5" style="transform-origin:${x}px ${y}px"/>` +
-      `<circle class="sfa-fx-flash" cx="${x}" cy="${y}" r="46" fill="#fff" style="transform-origin:${x}px ${y}px"/>`;
-    for (let i = 0; i < 16; i++) {
-      const t = (i / 16) * Math.PI * 2 + Math.random() * 0.4, d = 60 + Math.random() * 55, sz = 5 + Math.random() * 8;
-      h += `<rect class="sfa-fx-shard" x="${(x - sz / 2).toFixed(1)}" y="${(y - sz / 2).toFixed(1)}" width="${sz.toFixed(1)}" height="${sz.toFixed(1)}" rx="1.5" fill="${cols[i % 3]}" stroke="rgba(0,0,0,.4)" stroke-width="1"` +
-        ` style="--dx:${(Math.cos(t) * d).toFixed(1)}px;--dy:${(Math.sin(t) * d).toFixed(1)}px;--r:${Math.round(Math.random() * 540 - 270)}deg;animation-delay:${Math.round(Math.random() * 40)}ms"/>`;
-    }
-    fxG(h, 950);
-  }
+  // The VFX engine (lib/vfx.js) draws on a canvas over the board; the SFX engine (lib/sfx.js)
+  // makes the sounds live. Both follow the "Capture & Checkmate Effects" / "Cinematic Sounds" switches.
+  const VFX = globalThis.SFA_VFX, SFX = globalThis.SFA_SFX;
+  const vfxOn = () => settings.fxBoard !== false && VFX && boardEl && VFX.attach(boardEl);
+  const sfxOn = () => settings.fxSound !== false && SFX;
+  const panOf = (sq) => { const [x] = squareCenter(sq); return ((x - 400) / 400) * 0.6; };
+  if (SFX) SFX.volume((settings.fxVol ?? 70) / 100);
+  if (VFX) VFX.onPop = () => { if (sfxOn()) SFX.play('pop', { pan: Math.random() * 1.2 - 0.6 }); };
+  // the browser only lets sound start after you've touched the page
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (sfxOn()) SFX.unlock(); }, { capture: true, passive: true });
+
   let mateFx = null;
-  function celebrate(kingSq) {
+  function mateBadge(kingSq) {
     if (mateFx) mateFx.remove();
     const [x, y] = squareCenter(kingSq);
-    const cols = ['#f7c631', '#81b64c', '#48c1f9', '#fa412d', '#ffffff', '#ffa459'];
-    let h = `<circle class="sfa-fx-gold" cx="${x}" cy="${y}" r="46" fill="none" stroke="#f7c631" stroke-width="8" style="transform-origin:${x}px ${y}px"/>` +
-      `<circle class="sfa-fx-gold sfa-fx-gold2" cx="${x}" cy="${y}" r="46" fill="none" stroke="#fff" stroke-width="4" style="transform-origin:${x}px ${y}px"/>`;
-    for (let i = 0; i < 70; i++) {
-      const sx = 400 + (Math.random() - 0.5) * 240, dx = (Math.random() - 0.5) * 950, dy = -(260 + Math.random() * 400);
-      h += `<rect class="sfa-fx-conf" x="${sx.toFixed(0)}" y="440" width="${(8 + Math.random() * 9).toFixed(0)}" height="${(5 + Math.random() * 5).toFixed(0)}" rx="1" fill="${cols[i % cols.length]}"` +
-        ` style="--dx:${dx.toFixed(0)}px;--dy:${dy.toFixed(0)}px;--r:${Math.round(Math.random() * 900)}deg;animation-delay:${Math.round(Math.random() * 200)}ms"/>`;
-    }
     const bx = Math.min(x + 36, 778), by = Math.max(y - 36, 22);
-    h += `<g class="sfa-fx-mate" style="transform-origin:${bx}px ${by}px"><circle cx="${bx}" cy="${by}" r="21" fill="#fa412d" stroke="#fff" stroke-width="3"/>` +
-      `<text x="${bx}" y="${by + 8}" text-anchor="middle" font-size="24" font-weight="900" fill="#fff" font-family="-apple-system,Segoe UI,sans-serif">#</text></g>`;
-    mateFx = fxG(h, 0);
-    if (mateFx) setTimeout(() => { if (mateFx) mateFx.querySelectorAll('.sfa-fx-conf,.sfa-fx-gold').forEach((e) => e.remove()); }, 2800);
+    mateFx = fxG(`<g class="sfa-fx-mate" style="transform-origin:${bx}px ${by}px"><circle cx="${bx}" cy="${by}" r="21" fill="#fa412d" stroke="#fff" stroke-width="3"/>` +
+      `<text x="${bx}" y="${by + 8}" text-anchor="middle" font-size="24" font-weight="900" fill="#fff" font-family="-apple-system,Segoe UI,sans-serif">#</text></g>`, 0);
+  }
+  function playMove(m, after) {
+    const vfx = vfxOn(), sfx = sfxOn();
+    const at = (sq) => squareCenter(sq);
+    const mate = after.isCheckmate(), check = !mate && after.inCheck();
+    let king = null;
+    if (mate || check) for (const row of after.board()) for (const c of row) if (c && c.type === 'k' && c.color === after.turn()) king = c.square;
+    const capSq = m.captured ? (m.flags.includes('e') ? m.to[0] + m.from[1] : m.to) : null;
+    const capSide = m.color === 'w' ? 'b' : 'w';
+    const bigCap = m.captured === 'q' || m.captured === 'r';
+    if (capSq) {
+      if (vfx) { const [x, y] = at(capSq); VFX.capture(x, y, capSide, { big: bigCap }); }
+      if (sfx) SFX.play(bigCap ? 'capture-big' : 'capture', { pan: panOf(capSq) });
+    } else if (m.flags.includes('k') || m.flags.includes('q')) {
+      const rank = m.from[1], rookFrom = (m.flags.includes('k') ? 'h' : 'a') + rank, rookTo = (m.flags.includes('k') ? 'f' : 'd') + rank;
+      if (vfx) { const [x1, y1] = at(m.to), [x2, y2] = at(rookTo); VFX.castle(x1, y1, x2, y2); }
+      if (sfx) SFX.play('castle', { pan: panOf(m.to) });
+      void rookFrom;
+    } else if (vfx && !m.promotion) { const [x, y] = at(m.to); VFX.land(x, y); }
+    if (m.promotion) {
+      if (vfx) { const [x, y] = at(m.to); VFX.promote(x, y); }
+      if (sfx) SFX.play('promote', { pan: panOf(m.to), delay: capSq ? 0.08 : 0 });
+    }
+    if (check && king) {
+      if (vfx) { const [x, y] = at(king); setTimeout(() => VFX.check(x, y), 90); }
+      if (sfx) SFX.play('check', { pan: panOf(king), delay: 0.09 });
+    }
+    if (mate && king) {
+      setTimeout(() => {
+        if (vfx) { const [x, y] = at(king); VFX.mate(x, y); }
+        mateBadge(king);
+      }, 140);
+      if (sfx) SFX.play('mate', { delay: 0.12 });
+    }
   }
   // work out which single move turned the last position into this one, then play its effect
   function boardFx(prev, next) {
     if (mateFx) { mateFx.remove(); mateFx = null; }
-    if (settings.fxBoard === false || !prev || !next) return;
+    if (!prev || !next) return;
+    if (settings.fxBoard === false && settings.fxSound === false) return;
     let g;
     try { g = new Chess(prev.fen); } catch (_) { return; }
     const want = placementOf(next.fen);
     for (const m of g.moves({ verbose: true })) {
       g.move(m);
-      const hit = placementOf(g.fen()) === want;
-      const mate = hit && g.isCheckmate();
-      let king = null;
-      if (mate) for (const row of g.board()) for (const c of row) if (c && c.type === 'k' && c.color === g.turn()) king = c.square;
+      if (placementOf(g.fen()) === want) { playMove(m, g); return; }
       g.undo();
-      if (!hit) continue;
-      if (m.captured) captureBurst(m.flags.includes('e') ? m.to[0] + m.from[1] : m.to, m.color === 'w' ? 'b' : 'w');
-      if (king) setTimeout(() => celebrate(king), 160);
-      return;
     }
   }
 
@@ -994,6 +1014,7 @@
     // a big swing makes the bar flash
     if (renderEvalBar.last != null && Math.abs(pct - renderEvalBar.last) >= 18) {
       ebar.classList.remove('sfa-eb-swing'); void ebar.offsetWidth; ebar.classList.add('sfa-eb-swing');
+      if (settings.fxSound !== false && globalThis.SFA_SFX) globalThis.SFA_SFX.play('swing');
     }
     renderEvalBar.last = pct;
   }
@@ -1334,6 +1355,7 @@
   let actx = null;
   function chime(kind) {
     if (!settings.sounds) return;
+    if (settings.fxSound !== false && globalThis.SFA_SFX) { globalThis.SFA_SFX.play(kind); return; }
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
       if (actx.state === 'suspended') actx.resume();

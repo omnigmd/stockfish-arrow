@@ -894,3 +894,14 @@ html.light-mode #sfa-dock .sfa-btn:not(.sfa-btn-primary) { background: linear-gr
 .sfa-boardsvg .sfa-fx-mate { animation: sfaMate 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.6) 0.15s both; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45)); }
 @keyframes sfaMate { from { transform: scale(0); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sfa-boardsvg .sfa-fx-shard, .sfa-boardsvg .sfa-fx-conf, .sfa-boardsvg .sfa-fx-gold, .sfa-boardsvg .sfa-fx-ring, .sfa-boardsvg .sfa-fx-flash { display: none; } }
+
+/* ================================================================ v7.4 VFX canvas (lib/vfx.js) */
+.sfa-vfx {
+  position: absolute !important;
+  pointer-events: none !important;
+  z-index: 6 !important;
+  margin: 0 !important;
+  transform: none !important;
+  max-width: none !important;
+  max-height: none !important;
+}

@@ -2,9 +2,9 @@
 const DEFAULTS = {
   enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true,
   hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
-  arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, bestColor: '',
+  arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
 };
-const SWITCHES = ['enabled', 'showEval', 'explain', 'threats', 'hover', 'trainer', 'sounds', 'fxComet', 'fxSparkles', 'fxGhost', 'fxOutline', 'fxBoard'];
+const SWITCHES = ['enabled', 'showEval', 'explain', 'threats', 'hover', 'trainer', 'sounds', 'fxComet', 'fxSparkles', 'fxGhost', 'fxOutline', 'fxBoard', 'fxSound'];
 const SELECTS = { multipv: Number, side: String, hintMode: String, reviewDepth: Number, arrowTheme: String, panelTheme: String };
 const $ = (id) => document.getElementById(id);
 const save = (o) => chrome.storage.sync.set(o);
@@ -68,11 +68,13 @@ chrome.storage.sync.get(DEFAULTS, (s) => {
   for (const k in SELECTS) $(k).value = String(s[k]);
   setDepth(s.depth);
   setSwatch(s.bestColor);
+  $("fxVol").value = s.fxVol ?? 70;
 });
 
 for (const k of SWITCHES) $(k).addEventListener('change', (e) => save({ [k]: e.target.checked }));
 for (const k in SELECTS) $(k).addEventListener('change', (e) => save({ [k]: SELECTS[k](e.target.value) }));
 $('depth').addEventListener('change', (e) => save({ depth: +e.target.value }));
+$('fxVol').addEventListener('input', (e) => save({ fxVol: +e.target.value }));
 $('bestColor').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b) save({ bestColor: b.dataset.c });
