@@ -459,7 +459,8 @@
   boardSvg.setAttribute('preserveAspectRatio', 'none');
   boardSvg.innerHTML =
     '<defs><filter id="sfa-shadow" x="-20%" y="-20%" width="140%" height="140%">' +
-    '<feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#000" flood-opacity="0.32"/></filter></defs>' +
+    '<feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#000" flood-opacity="0.32"/></filter>' +
+    '<filter id="sfa-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter></defs>' +
     '<g class="sfa-arrows"></g><g class="sfa-icons"></g>';
   const arrowLayer = boardSvg.querySelector('.sfa-arrows');
   const iconLayer = boardSvg.querySelector('.sfa-icons');
@@ -502,14 +503,14 @@
     let html = '';
     if (threatMove) {
       const t = squareBox(threatMove.slice(2, 4));
-      html += `<div class="sfa-sq sfa-sq-threat" style="left:${t.left}%;top:${t.top}%"></div>`;
+      html += `<div class="sfa-sq sfa-sq-threat" style="left:${t.left}%;top:${t.top}%"><i class="sfa-warn"></i></div>`;
     }
     if (move) {
       const a = squareBox(move.slice(0, 2));
       const b = squareBox(move.slice(2, 4));
       html +=
-        `<div class="sfa-sq sfa-sq-from" style="left:${a.left}%;top:${a.top}%"><i class="sfa-ring"></i></div>` +
-        `<div class="sfa-sq sfa-sq-to" style="left:${b.left}%;top:${b.top}%"><i class="sfa-target"></i></div>`;
+        `<div class="sfa-sq sfa-sq-from" style="left:${a.left}%;top:${a.top}%"><i class="sfa-glow"></i><i class="sfa-corners"></i></div>` +
+        `<div class="sfa-sq sfa-sq-to" style="left:${b.left}%;top:${b.top}%"><i class="sfa-ripple"></i><i class="sfa-ripple sfa-r2"></i><i class="sfa-dot"></i></div>`;
     }
     hintLayer.innerHTML = html;
   }
@@ -666,21 +667,46 @@
     return { outline, tail, base, head, knight, corner: pts[1], mid: knight ? pts[1] : [(tail[0] + base[0]) / 2, (tail[1] + base[1]) / 2] };
   }
 
-  // a = { uci, color, opacity, width, dashed, num, cls }
+  // ---- shared arrow look: gradient body, dark rim, light inner edge, glow + shine sweep on the best arrow
+  const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const mixHex = (h, to, t) => { const a = hexRgb(h), b = hexRgb(to); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+  let fxSeq = 0;
+  function arrowPaint(color, from, to, shine) {
+    const id = 'fxg' + (++fxSeq);
+    const light = mixHex(color, '#ffffff', 0.28), dark = mixHex(color, '#000000', 0.12);
+    const sweep = shine
+      ? `<stop offset="0" stop-color="${light}" stop-opacity="0"><animate attributeName="offset" values="-0.3;1.1" dur="2.4s" repeatCount="indefinite"/></stop>` +
+        `<stop offset="0" stop-color="#ffffff" stop-opacity=".55"><animate attributeName="offset" values="-0.15;1.25" dur="2.4s" repeatCount="indefinite"/></stop>` +
+        `<stop offset="0" stop-color="${light}" stop-opacity="0"><animate attributeName="offset" values="0;1.4" dur="2.4s" repeatCount="indefinite"/></stop>`
+      : '';
+    const grad = `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${from[0].toFixed(1)}" y1="${from[1].toFixed(1)}" x2="${to[0].toFixed(1)}" y2="${to[1].toFixed(1)}">` +
+      `<stop offset="0" stop-color="${dark}"/><stop offset="1" stop-color="${light}"/></linearGradient>`;
+    const gradS = shine ? `<linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="${from[0].toFixed(1)}" y1="${from[1].toFixed(1)}" x2="${to[0].toFixed(1)}" y2="${to[1].toFixed(1)}">${sweep}</linearGradient>` : '';
+    return { defs: grad + gradS, fill: `url(#${id})`, shineFill: shine ? `url(#${id}s)` : null, rim: mixHex(color, '#000000', 0.38), edge: mixHex(color, '#ffffff', 0.55) };
+  }
+
+  // a = { uci, color, opacity, width, dashed, num, cls, glow }
   function arrowSvg(a, keep) {
     const w = a.width || 16;
     const g = arrowGeom(a.uci, w);
     const cls = 'sfa-arrow' + (a.cls ? ' ' + a.cls : '') + (keep ? ' sfa-keep' : '');
     const origin = `transform-origin:${g.tail[0].toFixed(1)}px ${g.tail[1].toFixed(1)}px`;
-    let body;
+    const paint = arrowPaint(a.color, g.tail, g.head[1], !!a.glow);
+    let body = `<defs>${paint.defs}</defs>`;
     if (a.dashed) {
-      const shaft = [g.tail].concat(g.knight ? [g.corner] : []).concat([g.base]);
-      body =
-        `<polyline points="${shaft.map(P).join(' ')}" fill="none" stroke="${a.color}" stroke-width="${w}" ` +
-        `stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${(w * 1.25).toFixed(1)} ${(w * 1.05).toFixed(1)}"/>` +
-        `<polygon points="${g.head.map(P).join(' ')}" fill="${a.color}" stroke="${a.color}" stroke-width="2" stroke-linejoin="round"/>`;
+      const shaft = [g.tail].concat(g.knight ? [g.corner] : []).concat([g.base]).map(P).join(' ');
+      const dash = `stroke-dasharray="${(w * 1.25).toFixed(1)} ${(w * 1.05).toFixed(1)}"`;
+      body +=
+        `<polyline points="${shaft}" fill="none" stroke="${paint.rim}" stroke-width="${w + 3}" stroke-linecap="round" stroke-linejoin="round" ${dash} class="sfa-dash"/>` +
+        `<polyline points="${shaft}" fill="none" stroke="${paint.fill}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${dash} class="sfa-dash"/>` +
+        `<polygon points="${g.head.map(P).join(' ')}" fill="${paint.fill}" stroke="${paint.rim}" stroke-width="2.5" stroke-linejoin="round"/>`;
     } else {
-      body = `<polygon points="${g.outline.map(P).join(' ')}" fill="${a.color}" stroke="${a.color}" stroke-width="2" stroke-linejoin="round"/>`;
+      const pts = g.outline.map(P).join(' ');
+      if (a.glow) body += `<polygon class="sfa-aglow" points="${pts}" fill="${a.color}" filter="url(#sfa-glow)"/>`;
+      body +=
+        `<polygon points="${pts}" fill="${paint.fill}" stroke="${paint.rim}" stroke-width="3" stroke-linejoin="round"/>` +
+        `<polygon points="${pts}" fill="none" stroke="${paint.edge}" stroke-opacity=".5" stroke-width="1.2" stroke-linejoin="round"/>`;
+      if (paint.shineFill) body += `<polygon points="${pts}" fill="${paint.shineFill}"/>`;
     }
     if (a.num) {
       const c = g.mid;
@@ -695,7 +721,7 @@
   // Only re-draw when the set of arrows changes; arrows that stay keep still (no re-animation).
   function setArrows(list) {
     if (!ensureBoardSvg()) return;
-    const keys = list.map((a) => [a.uci, a.color, a.dashed ? 1 : 0, a.num || ''].join(':'));
+    const keys = list.map((a) => [a.uci, a.color, a.dashed ? 1 : 0, a.num || '', a.glow ? 1 : 0].join(':'));
     const sig = keys.join('|') + '#' + list.map((a) => a.opacity + '/' + a.width).join(',') + (flipped ? 'F' : '');
     if (sig === arrowSig) return;
     arrowSig = sig;
@@ -713,7 +739,15 @@
     if (!key) { iconLayer.innerHTML = ''; return; }
     const [cx, cy] = squareCenter(square);
     const x = Math.min(cx + 36, 778), y = Math.max(cy - 36, 22);
-    iconLayer.innerHTML = `<g class="sfa-grade-icon" style="transform-origin:${x}px ${y}px">${G.iconInner(grade, x, y, 21)}</g>`;
+    const gc = GRADES[grade].color;
+    let burst = `<circle class="sfa-burst" cx="${x}" cy="${y}" r="21" fill="none" stroke="${gc}" stroke-width="4" style="transform-origin:${x}px ${y}px"/>`;
+    if (grade === 'brilliant' || grade === 'great' || grade === 'best') {
+      for (let i = 0; i < 8; i++) {
+        const t = (i / 8) * Math.PI * 2, c = Math.cos(t), s2 = Math.sin(t);
+        burst += `<line class="sfa-ray" x1="${(x + c * 26).toFixed(1)}" y1="${(y + s2 * 26).toFixed(1)}" x2="${(x + c * 36).toFixed(1)}" y2="${(y + s2 * 36).toFixed(1)}" stroke="${gc}" stroke-width="4" stroke-linecap="round" style="transform-origin:${x}px ${y}px"/>`;
+      }
+    }
+    iconLayer.innerHTML = `<g>${burst}</g><g class="sfa-grade-icon" style="transform-origin:${x}px ${y}px">${G.iconInner(grade, x, y, 21)}</g>`;
   }
 
   // Numbered arrows for the first moves of a line (while hovering it in the panel)
@@ -820,7 +854,7 @@
         if (l && l.pv[0] && (!best || l.pv[0] !== best.pv[0])) list.push({ uci: l.pv[0], color: ARROW.lines[k - 1] || ARROW.lines[2], opacity: 0.72, width: 13 });
       }
       if (settings.followup && best && best.pv[1]) list.push({ uci: best.pv[1], color: ARROW.reply, opacity: 0.55, width: 10, dashed: true });
-      if (best && best.pv[0]) list.push({ uci: best.pv[0], color: ARROW.lines[0], opacity: 0.85, width: 18, cls: 'sfa-arrow-best' });
+      if (best && best.pv[0]) list.push({ uci: best.pv[0], color: ARROW.lines[0], opacity: 0.9, width: 18, cls: 'sfa-arrow-best', glow: true });
     }
     setArrows(list);
     setIcon(graded && pos.lastUci ? pos.lastUci.slice(2, 4) : null, graded ? graded.grade : null);
