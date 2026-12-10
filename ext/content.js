@@ -7,6 +7,7 @@
 
   const Chess = globalThis.SFA_Chess;
   const Explain = globalThis.SFA_Explain;
+  const Tactics = globalThis.SFA_Tactics;
   const OPENINGS = globalThis.SFA_OPENINGS || {};
   const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
   const DEFAULTS = {
@@ -1075,6 +1076,7 @@
     if (key === explKey) return;
     explKey = key;
     try { expl = Explain.explain(pos.fen, lines, { openings: OPENINGS }); } catch (_) { expl = null; }
+    if (expl && Tactics) { try { expl.tags = Tactics.detect(pos.fen, best.pv[0]); } catch (_) { expl.tags = []; } }
   }
 
   let lineSig = '', fbSig = '', ecoSig = '';
@@ -1147,7 +1149,9 @@
           `<div class="sfa-fb-head"><span class="sfa-fb-icon">${CLASS_ICON[expl.cls]}</span>` +
           `<span class="sfa-fb-title" style="color:${CLASS_COLOR[expl.cls]}">${esc(expl.title)}</span>` +
           `<span class="sfa-score sfa-fb-score${isNeg(sc) ? ' sfa-score-neg' : ''}">${scoreText(sc)}</span></div>` +
-          `<p class="sfa-fb-text">${esc(expl.text)}</p>`;
+          `<p class="sfa-fb-text">${esc(expl.text)}</p>` +
+          (expl.tags && expl.tags.length ? `<div class="sfa-fb-tags">${expl.tags.map((t) => `<span class="sfa-tag" title="${esc(Tactics.LABEL[t] || t)}">${Tactics.ICON[t] || ''} ${esc(Tactics.LABEL[t] || t)}</span>`).join('')}</div>` : '') +
+          ((() => { const bs = topBlindSpot(); return bs && expl.tags && expl.tags.includes(bs) ? `<p class="sfa-fb-blindspot">⚠️ You've missed a <b>${esc(Tactics.LABEL[bs] || bs)}</b> like this ${mistakePatterns[bs]} times before — look carefully here.</p>` : ''; })());
         const n = lp.k ? lp.pv.length : (lines[1].pv || []).length;
         if (n > 1) {
           const mvTxt = lp.k ? `${lp.k} / ${n}` : `Play the line (${Math.min(n, 16)} moves)`;
@@ -1221,6 +1225,15 @@
   // ---- repertoire: moves you want to play, saved per position
   let repBook = {}, repWarn = null, lastPosFen = '';
   chrome.storage.local.get({ sfaRep: {} }, (l) => { repBook = l.sfaRep || {}; });
+  // your historical tactical blind spots, loaded once and kept live, so the panel can flag a mistake
+  // you're about to repeat ("you've missed forks like this before")
+  let mistakePatterns = {};
+  chrome.storage.local.get({ sfaMistakePatterns: {} }, (l) => { mistakePatterns = l.sfaMistakePatterns || {}; });
+  chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && c.sfaMistakePatterns) mistakePatterns = c.sfaMistakePatterns.newValue || {}; });
+  function topBlindSpot() {
+    const ks = Object.keys(mistakePatterns).sort((a, b) => mistakePatterns[b] - mistakePatterns[a]);
+    return ks.length && mistakePatterns[ks[0]] >= 3 ? ks[0] : null;
+  }
   chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && c.sfaRep) { repBook = c.sfaRep.newValue || {}; extraSig = ''; renderDock(); } });
   function playedBetween(a, b) {
     try {
@@ -1699,7 +1712,11 @@
         if (prev && (prev.cls === 'mistake' || prev.cls === 'blunder') && loss >= 10 && pa >= 35) cls = 'miss';
       }
       void s;
-      res.push({ cls, loss, acc, best, bestSan: best ? uciToSan(rv.fens[i], best) : '', wa });
+      let tags = [];
+      if ((cls === 'mistake' || cls === 'blunder' || cls === 'miss') && best && Tactics) {
+        try { tags = Tactics.detect(rv.fens[i], best); } catch (_) { tags = []; }
+      }
+      res.push({ cls, loss, acc, best, bestSan: best ? uciToSan(rv.fens[i], best) : '', wa, tags });
     }
     rv.results = res;
     const accOf = (c) => {
@@ -1731,6 +1748,24 @@
       chrome.storage.local.set({ sfaGames: list });
     });
     bumpDailyActivity('reviews');
+    saveMistakePatterns(rv);
+  }
+  // remembers which tactical motif you missed each time you blunder, mistake or miss a move, so the
+  // Stats page can show your recurring blind spots and the panel can call one out when it recurs
+  function saveMistakePatterns(rv) {
+    const mine = rv.moves.map((m, i) => (m.color === rv.side ? i : -1)).filter((i) => i >= 0);
+    const seen = {};
+    for (const i of mine) {
+      const r = rv.results[i];
+      if (!r || !r.tags || !r.tags.length) continue;
+      for (const t of r.tags) seen[t] = (seen[t] || 0) + 1;
+    }
+    if (!Object.keys(seen).length) return;
+    chrome.storage.local.get({ sfaMistakePatterns: {} }, (l) => {
+      const pat = l.sfaMistakePatterns || {};
+      for (const t in seen) pat[t] = (pat[t] || 0) + seen[t];
+      chrome.storage.local.set({ sfaMistakePatterns: pat });
+    });
   }
   // one shared day-streak + activity log, kept across Puzzles, Review and the Stats page, so
   // reviewing a game keeps your streak alive exactly the same as solving a puzzle does
@@ -1783,7 +1818,7 @@
       const l = rv.evals[i].lines[1];
       const pid = (rv.fens[i] + r.best).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
       rv.puzzleIds[i] = pid;
-      add.push({ id: pid, gk: rv.gk, fen: rv.fens[i], pv: (l.pv || [r.best]).slice(0, 6), bestSan: r.bestSan, played: rv.moves[i].san, cls: r.cls, moveNo: Math.floor(i / 2) + 1, date: Date.now(), site: SITE, url: location.href, solved: 0, tries: 0 });
+      add.push({ id: pid, gk: rv.gk, fen: rv.fens[i], pv: (l.pv || [r.best]).slice(0, 6), bestSan: r.bestSan, played: rv.moves[i].san, cls: r.cls, tags: r.tags || [], moveNo: Math.floor(i / 2) + 1, date: Date.now(), site: SITE, url: location.href, solved: 0, tries: 0 });
     });
     rv.puzzles = add.length;
     if (!add.length) return;

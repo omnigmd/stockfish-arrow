@@ -9,6 +9,7 @@
   const $ = (id) => document.getElementById(id);
   const boardEl = $('board'), arrowsEl = $('arrows');
   const CLS = { mistake: ['Mistake', '#ffa459'], blunder: ['Blunder', '#fa412d'], miss: ['Miss', '#ff7769'] };
+  const TAG_ICON = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥' };
 
   const GAME = new URLSearchParams(location.search).get('game');
   let all = [], filter = GAME ? 'game' : 'all', idx = 0;
@@ -258,8 +259,9 @@
     $('count').textContent = `${all.length} puzzle${all.length === 1 ? '' : 's'} · ${solved} solved`;
     $('list').innerHTML = list.map((p, i) => {
       const [label, color] = CLS[p.cls] || ['Mistake', '#ffa459'];
+      const tagIc = p.tags && p.tags[0] ? (TAG_ICON[p.tags[0]] || '') : '';
       return `<button type="button" class="item${i === idx && puzzle === p ? ' on' : ''}" data-i="${i}">` +
-        `<span class="item-dot" style="background:${color}"></span><span class="item-t">Move ${p.moveNo}: ${esc(p.played)}</span>` +
+        `<span class="item-dot" style="background:${color}"></span><span class="item-t">${tagIc ? tagIc + ' ' : ''}Move ${p.moveNo}: ${esc(p.played)}</span>` +
         `<span class="item-s">${p.solved ? '✓' : label}</span></button>`;
     }).join('');
   }

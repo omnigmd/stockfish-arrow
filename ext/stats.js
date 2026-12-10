@@ -9,17 +9,19 @@
   const RC = { brilliant: '#26c2a3', great: '#749bbf', best: '#81b64c', excellent: '#96bc4b', good: '#96af8b', book: '#a88865', inaccuracy: '#f7c631', mistake: '#ffa459', miss: '#ff7769', blunder: '#fa412d' };
   const RL = { brilliant: 'Brilliant', great: 'Great', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder' };
   const ORDER = Object.keys(RC);
+  const TAG_LABEL = { hangingPiece: 'Free piece', fork: 'Fork', pin: 'Pin', skewer: 'Skewer', discoveredCheck: 'Discovered check' };
+  const TAG_ICON = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥' };
 
-  let games = [], puzzles = [], streak = {}, rep = {}, activity = {}, range = 30, repSide = 'all';
+  let games = [], puzzles = [], streak = {}, rep = {}, activity = {}, patterns = {}, range = 30, repSide = 'all';
 
   function load() {
-    chrome.storage.local.get({ sfaGames: [], sfaPuzzles: [], sfaStreak: {}, sfaRep: {}, sfaActivity: {}, ccTheme: 'dark' }, (l) => {
-      games = l.sfaGames || []; puzzles = l.sfaPuzzles || []; streak = l.sfaStreak || {}; rep = l.sfaRep || {}; activity = l.sfaActivity || {};
+    chrome.storage.local.get({ sfaGames: [], sfaPuzzles: [], sfaStreak: {}, sfaRep: {}, sfaActivity: {}, sfaMistakePatterns: {}, ccTheme: 'dark' }, (l) => {
+      games = l.sfaGames || []; puzzles = l.sfaPuzzles || []; streak = l.sfaStreak || {}; rep = l.sfaRep || {}; activity = l.sfaActivity || {}; patterns = l.sfaMistakePatterns || {};
       document.documentElement.classList.toggle('light-mode', l.ccTheme === 'light');
       render();
     });
   }
-  chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && (c.sfaGames || c.sfaRep || c.sfaPuzzles || c.sfaStreak || c.sfaActivity)) load(); });
+  chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && (c.sfaGames || c.sfaRep || c.sfaPuzzles || c.sfaStreak || c.sfaActivity || c.sfaMistakePatterns)) load(); });
   const dayStr = (d) => d.toISOString().slice(0, 10);
 
   const mine = (g) => (g.acc ? g.acc[g.side] : null);
@@ -54,6 +56,7 @@
       card('📅', 'Day streak', String(dayLive), dayLive ? `Solve a puzzle or review a game today to keep it` : `Solve a puzzle or review a game to start one`, dayLive > 0 ? 'hot' : '') +
       card('🔥', 'Puzzle streak', String(streak.cur || 0), `Best ${streak.best || 0} · ${solved}/${puzzles.length} solved`, (streak.cur || 0) > 0 ? 'hot' : '');
     $('heat').innerHTML = heatmap();
+    $('patterns').innerHTML = patternsHtml();
     // ---- trend
     $('trend').innerHTML = trend(list.slice().reverse());
     // ---- move quality
@@ -84,6 +87,19 @@
     renderRep();
   }
   const empty = (t) => `<div class="empty">${esc(t)}</div>`;
+  // the tactical motifs you most often miss when you blunder, mistake or miss a move — built from
+  // every Game Review you've run, so it gets sharper the more you review
+  function patternsHtml() {
+    const entries = Object.entries(patterns).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    if (!entries.length) return empty('Review a few games and your recurring tactical blind spots will show up here.');
+    const total = entries.reduce((a, [, n]) => a + n, 0);
+    return entries.slice(0, 6).map(([t, n]) => {
+      const p = (n / total) * 100;
+      return `<div class="q"><span class="q-n">${TAG_ICON[t] || ''} ${esc(TAG_LABEL[t] || t)}</span>` +
+        `<div class="q-bar"><i style="width:${Math.max(p, 4).toFixed(1)}%;background:#f7c631"></i></div>` +
+        `<span class="q-v">${n}<small>${p.toFixed(0)}%</small></span></div>`;
+    }).join('');
+  }
   // GitHub-style activity calendar: one column per week, one cell per day, shaded by how much
   // you did that day (puzzles solved + games reviewed) — counts every kind of practice, not just puzzles.
   function heatmap() {
