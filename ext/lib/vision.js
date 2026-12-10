@@ -411,7 +411,9 @@
       const t = Object.entries(q.scores).sort((a, b) => b[1] - a[1])[0][0];
       q.color = colorFor(q, t, templates);
     }
-    // assign types with simple constraints
+    // assign types with simple constraints; then, if the result is impossible (two black queens
+    // and no white one, nine pawns, no king...), flip the piece whose colour was the closest call
+    function assignAll() {
     const assign = new Map();
     for (const col of ['w', 'b']) {
       const mine = occ.filter((q) => q.color === col);
@@ -425,6 +427,46 @@
         let t = order[0][0];
         if (t === 'P' && (rankFromWhite === 1 || rankFromWhite === 8)) t = order[1][0];
         assign.set(q, t);
+      }
+    }
+    return assign;
+    }
+    function badness(assign) {
+      const n = { w: {}, b: {} };
+      for (const [q, t] of assign) n[q.color][t] = (n[q.color][t] || 0) + 1;
+      let bad = 0;
+      for (const c of ['w', 'b']) {
+        const o = n[c === 'w' ? 'b' : 'w'], m = n[c], tot = Object.values(m).reduce((a, b) => a + b, 0);
+        if (!m.K) bad += 5;
+        bad += Math.max(0, (m.P || 0) - 8) * 3 + Math.max(0, tot - 16) * 3;
+        // extra minor/major pieces are only possible by promotion: suspicious when the other side is missing one
+        for (const [t, max] of [['Q', 1], ['R', 2], ['B', 2], ['N', 2]]) {
+          const extra = (m[t] || 0) - max;
+          if (extra > 0) bad += extra * ((o[t] || 0) < max ? 2 : 0.6);
+        }
+      }
+      return bad;
+    }
+    let assign = assignAll();
+    {
+      const ws = occ.filter((q) => q.color === 'w').map((q) => q.val), bs = occ.filter((q) => q.color === 'b').map((q) => q.val);
+      const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+      const mid = ws.length && bs.length ? (mean(ws) + mean(bs)) / 2 : 0.5, spread = Math.abs(mean(ws) - mean(bs)) || 1;
+      for (let round = 0; round < 3; round++) {
+        const cur = badness(assign);
+        if (cur <= 0) break;
+        // only pieces whose colour was a close call are allowed to flip
+        const cands = occ.filter((q) => q.val != null && Math.abs(q.val - mid) < spread * 0.45).sort((a, b) => Math.abs(a.val - mid) - Math.abs(b.val - mid)).slice(0, 8);
+        let best = null, bestBad = cur;
+        for (const q of cands) {
+          q.color = q.color === 'w' ? 'b' : 'w';
+          const a = assignAll(), b = badness(a);
+          if (b < bestBad - 0.5) { bestBad = b; best = { q, a }; }
+          q.color = q.color === 'w' ? 'b' : 'w';
+        }
+        if (!best) break;
+        best.q.color = best.q.color === 'w' ? 'b' : 'w';
+        assign = best.a;
       }
     }
     const board = Array.from({ length: 8 }, () => Array(8).fill(null));

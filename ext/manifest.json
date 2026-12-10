@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Stockfish Arrow",
-  "version": "7.5.0",
+  "version": "7.6.0",
   "description": "Stockfish 19 best-move arrows on Chess.com and Lichess, Scan mode for any board on any site (Discord Chess in the Park, screenshares, streams), and a built-in AI Coach.",
   "permissions": [
     "storage",

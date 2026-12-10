@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stockfish Arrow</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#262522">
+<link rel="icon" href="app/icon-192.png">
+<link rel="apple-touch-icon" href="app/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="claude:search" content="Stockfish Arrow: a free chess site with a drag-and-drop analysis board that shows Stockfish best-move arrows and grades every move, practice games against eight Stockfish bots, a game report that reviews a PGN or finished Chess.com games by username, and a Chrome extension download. Dark gray and green design.">
 <style>
 /* Design: dark warm-gray surfaces, green primary with 3D buttons, bold system type. */
@@ -233,8 +238,9 @@ body{padding-left:146px}
     <a href="#extension" data-nav="extension"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#d26ad0" d="M13 4a3 3 0 0 1 3 3v1h6a2 2 0 0 1 2 2v6h1a3 3 0 1 1 0 6h-1v4a2 2 0 0 1-2 2h-5v-1a3 3 0 1 0-6 0v1H6a2 2 0 0 1-2-2v-5h1a3 3 0 1 0 0-6H4v-5a2 2 0 0 1 2-2h4V7a3 3 0 0 1 3-3z"/></svg><span>Extension</span></a>
   </nav>
   <div class="side-cta">
+    <button class="btn app-dl" data-app-install type="button"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M11 3h2v9.6l3.3-3.3 1.4 1.4-5.7 5.7-5.7-5.7 1.4-1.4 3.3 3.3zM4 18h16v2H4z"/></svg>Download as an app</button>
     <a class="btn" href="#play">Analyze</a>
-    <a class="btn gray" href="#extension">Get v7.5</a>
+    <a class="btn gray" href="#extension">Get v7.6</a>
   </div>
   <div class="side-foot">Free · runs in your browser · Stockfish 19</div>
 </aside>
@@ -287,10 +293,11 @@ body{padding-left:146px}
     <h1>Find the Best Move on <em>Every Board</em></h1>
     <div class="stats"><span><b>Stockfish 19</b> engine</span><span><b>10</b> move grades</span><span><b>100%</b> free</span></div>
     <a class="bigbtn" href="#play"><span class="bb-ic"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="4" width="24" height="24" rx="3" fill="#ebecd0"/><path fill="#739552" d="M4 4h6v6H4zm12 0h6v6h-6zM10 10h6v6h-6zm12 0h6v6h-6zM4 16h6v6H4zm12 0h6v6h-6zm-6 6h6v6h-6zm12 0h6v6h-6z"/><path d="M8 24 22 10" stroke="#48c1f9" stroke-width="3.4" stroke-linecap="round"/><path fill="#48c1f9" d="m26 6-9 2 7 7z"/></svg></span><span class="bb-t"><b>Analysis Board</b><small>Drag pieces for both sides and see the best move</small></span></a>
+    <button class="bigbtn gray app-big" data-app-install type="button"><span class="bb-ic"><img src="app/icon-192.png" alt="" width="40" height="40"></span><span class="bb-t"><b>Download as an app</b><small>Connects to your Chess.com tab and shows the best move in its own window</small></span></button>
     <a class="bigbtn gray" href="#bot"><span class="bb-ic"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="9" width="20" height="16" rx="5" fill="#e69f4a"/><circle cx="12" cy="17" r="2.6" fill="#fff"/><circle cx="20" cy="17" r="2.6" fill="#fff"/><path stroke="#e69f4a" stroke-width="2.4" stroke-linecap="round" d="M16 9V5"/><circle cx="16" cy="4.5" r="2" fill="#e69f4a"/><path fill="#fff" d="M12 21.5h8v1.6h-8z"/></svg></span><span class="bb-t"><b>Play Bots</b><small>Eight bots, from beginner to full strength</small></span></a>
     <a class="bigbtn gray" href="#screen"><span class="bb-ic"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="18" rx="3" fill="#48c1f9"/><rect x="6" y="8" width="20" height="12" rx="1" fill="#1d4f66"/><rect x="11" y="9.5" width="9" height="9" fill="#ebecd0"/><path fill="#739552" d="M11 9.5h3v3h-3zm6 0h3v3h-3zm-3 3h3v3h-3zm-3 3h3v3h-3zm6 0h3v3h-3z"/><path fill="#48c1f9" d="M13 23h6v3h3v2H10v-2h3z"/></svg></span><span class="bb-t"><b>Screen Analyzer</b><small>Analyze a board on any screen, like the Discord app</small></span></a>
     <a class="bigbtn gray" href="#review"><span class="bb-ic"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#81b64c"/><path fill="#fff" d="m16 8.6 2.3 4.7 5.2.8-3.8 3.6.9 5.1-4.6-2.4-4.6 2.4.9-5.1-3.8-3.6 5.2-.8z"/></svg></span><span class="bb-t"><b>Review a Game</b><small>Accuracy, grades and the best line in any position</small></span></a>
-    <div class="works">No account · no install · <span><i></i>works on Chromebooks</span></div>
+    <div class="works">No account · free · <span><i></i>works on Chromebooks</span></div>
   </div>
 </div></section>
 
@@ -512,7 +519,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 </style>
 <main id="v-extension" class="view"><div class="wrap">
   <div class="page-head">
-    <h1>Stockfish Arrow <span class="vtag">v7.5</span> for Chrome</h1>
+    <h1>Stockfish Arrow <span class="vtag">v7.6</span> for Chrome</h1>
     <p>Stockfish 19 on Chess.com, Lichess and now any chess board in a tab, like Discord's Chess in the Park: best-move arrows that explain why each move is best, an eval bar, Game Review, puzzles made from your own mistakes, and an AI Coach you can ask anything. No extension needed for this site's own board.</p>
   </div>
 
@@ -555,7 +562,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
   </div>
 
   <div class="steps">
-    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow-v7.5.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
+    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow-v7.6.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
     <div class="step"><h3>Open Chrome's extensions page</h3><p>Type <code>chrome://extensions</code> in the address bar (websites aren't allowed to link there) and turn on <b>Developer mode</b> in the top right.</p>
       <div class="acts"><button class="btn small gray" data-copy="chrome://extensions">Copy chrome://extensions</button><span class="dlmsg" data-copied></span></div></div>
     <div class="step"><h3>Load the extension</h3><p>Click <b>Load unpacked</b> and pick the <b>inner</b> <code>stockfish-arrow</code> folder, the one with <code>manifest.json</code> inside.</p>
@@ -690,7 +697,13 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 <main id="v-changelog" class="view"><div class="wrap"><div class="cl">
   <h1>What's new</h1>
   <p>Every update to Stockfish Arrow and this site.</p>
-  <div class="rel new"><h2>v7.5 <span class="tag">Latest</span></h2><time>December 2026</time><ul>
+  <div class="rel new"><h2>v7.6 <span class="tag">Latest</span></h2><time>December 2026</time><ul>
+    <li><b>Download as an app.</b> Install Stockfish Arrow from this site on Windows, Mac or Chromebook. It opens in its own window from your apps or shelf, and works offline once installed.</li>
+    <li><b>Connect to Chess.com, no extension needed.</b> Click Connect, pick your Chess.com tab, and Stockfish follows the game live with the best move, arrows, eval and why. "Connect another game" works with any window, like Discord.</li>
+    <li><b>Float on top.</b> Pops the board and best move into a small window that stays above your game.</li>
+    <li><b>Sharper board reading.</b> If a piece's colour is misread and the position comes out impossible, like two black queens and no white one, the reader fixes it. The engine also restarts by itself if it ever crashes.</li>
+  </ul></div>
+  <div class="rel"><h2>v7.5</h2><time>December 2026</time><ul>
     <li><b>Film-style glow.</b> Every effect now goes through a bloom pass, so bright things get a soft halo like movie VFX.</li>
     <li><b>Move trails.</b> Every move leaves a short light trail along the piece's path, cool blue for White and warm amber for Black. Knights trace their L.</li>
     <li><b>Bigger captures.</b> A lens streak flares across the square, and a burnt ring with a cooling orange rim is left behind for a moment.</li>
@@ -766,28 +779,67 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 .scr-why{color:var(--muted);font-size:14px;margin-top:8px}
 .scr-why b{color:#fff}
 .scr-steps{margin:0;padding-left:20px;color:var(--muted);font-size:14px}
+/* connect hero */
+.cc-link{display:flex!important;align-items:center;justify-content:center;gap:12px;background:none!important;width:auto!important;height:auto!important;margin:0 auto 10px!important;box-shadow:none!important;border:0!important;border-radius:0!important}
+.cc-link::before,.cc-link::after{display:none!important}
+.cc-link img{border-radius:12px;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.cc-pawn{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(#95c95c,#81b64c);box-shadow:0 4px 0 #45753c}
+.cc-dots{display:flex;gap:5px}.cc-dots i{width:6px;height:6px;border-radius:50%;background:var(--green);animation:ccDot 1.2s ease-in-out infinite}
+.cc-dots i:nth-child(2){animation-delay:.15s}.cc-dots i:nth-child(3){animation-delay:.3s}
+@keyframes ccDot{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+.big-cta{display:inline-flex;align-items:center;gap:10px;font-size:19px;height:56px;padding:0 26px}
+.scr-alt{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:12px;color:var(--faint);font-size:13px}
+.linkbtn{background:none;border:0;padding:0;color:var(--dim);font:700 13px inherit;cursor:pointer;text-decoration:none}
+.linkbtn:hover{color:#fff;text-decoration:underline}
+.app-inline{margin-top:14px}
+/* install buttons */
+.app-dl{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:8px;width:100%;padding:9px 8px!important;font-size:14px!important;line-height:1.2!important;text-align:center;white-space:normal}
+.app-dl svg{display:none}
+button.bigbtn{width:100%;text-align:left;border:0;font:inherit;cursor:pointer}
+.app-big .bb-ic{background:none!important;padding:0}
+.app-big .bb-ic img{border-radius:9px;display:block}
+html.is-app [data-app-install]{display:none!important}
+/* install help */
+.appdlg{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgba(0,0,0,.55);animation:dlgIn .2s ease}
+.appdlg[hidden]{display:none}
+@keyframes dlgIn{from{opacity:0}}
+.appdlg .card{background:var(--panel);border-radius:10px;width:min(420px,calc(100vw - 32px));box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden}
+.appdlg .card h3{margin:0;padding:16px 18px;background:var(--head);font-size:17px;display:flex;align-items:center;gap:10px}
+.appdlg .card h3 img{border-radius:7px}
+.appdlg .card .bd{padding:16px 18px;color:var(--muted);font-size:14px}
+.appdlg .card ol{padding-left:20px;margin:8px 0}.appdlg .card b{color:#fff}
+.appdlg .card .ft{padding:0 18px 16px;display:flex;justify-content:flex-end}
+/* app window: tighter chrome */
+html.is-app .side-foot{display:none}
+@media (display-mode: window-controls-overlay){.side{padding-top:env(titlebar-area-height,0)}}
 .scr-steps li{margin:4px 0}.scr-steps b{color:#fff}
 </style>
 <main id="v-screen" class="view"><div class="wrap">
   <div class="scr">
     <div class="scr-left">
       <div class="evalbar tall" id="scrEval"><div class="fill"></div><span class="etext"></span></div>
-      <div class="scr-board" id="scrBoardWrap"><div id="scrBoard"></div><div class="scr-empty" id="scrEmpty"><div>Share a screen to start<small>The board you're watching shows up here with Stockfish's arrows.</small></div></div></div>
+      <div class="scr-board" id="scrBoardWrap"><div id="scrBoard"></div><div class="scr-empty" id="scrEmpty"><div>Connect to Chess.com to start<small>Your game shows up here with Stockfish's arrows, live.</small></div></div></div>
     </div>
     <div class="rp">
       <div class="rp-head"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h16V6z"/></svg>Screen Analyzer<span class="sc" id="scrScore">–</span></div>
       <div class="rp-sec" id="scrStart">
         <div class="scr-hero">
-          <div class="big"><svg viewBox="0 0 32 32" width="40" height="40"><path d="M4 11V6a2 2 0 0 1 2-2h5M21 4h5a2 2 0 0 1 2 2v5M28 21v5a2 2 0 0 1-2 2h-5M11 28H6a2 2 0 0 1-2-2v-5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><rect x="9" y="9" width="14" height="14" rx="1.5" fill="#ebecd0"/><path fill="#739552" d="M9 9h3.5v3.5H9zm7 0h3.5v3.5H16zm-3.5 3.5H16V16h-3.5zm7 0H23V16h-3.5zM9 16h3.5v3.5H9zm7 0h3.5v3.5H16zm-3.5 3.5H16V23h-3.5zm7 0H23V23h-3.5z"/></svg></div>
-          <h2>Analyze any board on your screen</h2>
-          <p>Works with the Discord app: Chess in the Park, a friend's screenshare or a stream. Nothing to install.</p>
-          <button class="btn" id="scrShare">Share a screen</button>
+          <div class="big cc-link"><img src="app/icon-192.png" alt="" width="46" height="46"><span class="cc-dots"><i></i><i></i><i></i></span><span class="cc-pawn"><svg viewBox="0 0 32 32" width="30" height="30"><path fill="#fff" d="M16 5a4.5 4.5 0 0 0-2.6 8.2C11.6 14.4 10.5 16.5 10.5 19c0 1.2.3 2.3.8 3.3H9.5V26h13v-3.7h-1.8c.5-1 .8-2.1.8-3.3 0-2.5-1.1-4.6-2.9-5.8A4.5 4.5 0 0 0 16 5z"/></svg></span></div>
+          <h2>Connect to Chess.com</h2>
+          <p>Pick your Chess.com tab once and Stockfish follows the game live: best move, arrows, eval and why.</p>
+          <button class="btn big-cta" id="scrConnect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M10.6 13.4a1 1 0 0 1 0-1.4l3.5-3.5a3 3 0 1 1 4.2 4.2l-2 2-1.4-1.4 2-2a1 1 0 1 0-1.4-1.4L12 13.4a1 1 0 0 1-1.4 0zM13.4 10.6a1 1 0 0 1 0 1.4l-3.5 3.5a3 3 0 1 1-4.2-4.2l2-2 1.4 1.4-2 2a1 1 0 1 0 1.4 1.4L12 10.6a1 1 0 0 1 1.4 0z"/></svg>Connect to Chess.com</button>
+          <div class="scr-alt">
+            <button class="linkbtn" id="scrShare">Connect another game or window</button>
+            <span>·</span>
+            <a class="linkbtn" href="https://www.chess.com/play" target="_blank" rel="noopener">Open Chess.com</a>
+          </div>
+          <button class="btn gray small app-inline" data-app-install type="button">Download as an app</button>
         </div>
         <ol class="scr-steps">
-          <li>Open the game in <b>Discord</b> (or any app) and keep it visible.</li>
-          <li>Click <b>Share a screen</b> and pick the <b>Discord window</b>.</li>
-          <li>The board is found by itself. If not, drag a box around it in the preview.</li>
-          <li>Keep this tab open next to Discord. Arrows update as moves are played.</li>
+          <li>Open your game on <b>Chess.com</b> in Chrome.</li>
+          <li>Click <b>Connect to Chess.com</b> and pick that <b>Chess.com tab</b> in the list.</li>
+          <li>The board is found by itself. Moves update live as they're played.</li>
+          <li>Click <b>Float on top</b> to keep a small Stockfish window over your game.</li>
         </ol>
       </div>
       <div class="rp-sec" id="scrLive" hidden>
@@ -801,6 +853,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
         <div class="scr-pre" id="scrPre"><canvas id="scrCanvas"></canvas><div class="box" id="scrBox"></div><span class="tip" id="scrTip">Looking for a board…</span></div>
         <div class="scr-stat"><span class="scr-dot" id="scrDot"></span><span id="scrStatus">Starting…</span></div>
         <div class="tools">
+          <button class="btn small" id="scrFloat" title="A small always-on-top window that stays over your game">⧉ Float on top</button>
           <button class="btn small gray" id="scrFlip">⇅ Flip</button>
           <button class="btn small gray" id="scrSide">Arrows: side to move</button>
           <button class="btn small gray" id="scrPause">❚❚ Pause</button>
@@ -1094,7 +1147,15 @@ class Engine {
             done = true; clearTimeout(timer);
             this.w = w;
             this.label = url.includes('asm') ? 'Stockfish 19 (JS)' : 'Stockfish 19 Lite';
-            w.onerror = null;
+            // if the engine ever crashes (a bad position), throw it away and start a fresh one next time
+            w.onerror = () => {
+              try { w.terminate(); } catch (_) {}
+              if (this.w === w) { this.w = null; this.ready = null; }
+              const j = this.job, p = this.pending;
+              this.job = this.pending = null; this.stopping = false;
+              if (j) j.resolve(null);
+              if (p) this.analyze(p.fen, p.opts, p.onInfo).then(p.resolve);
+            };
             w.onmessage = (ev) => this.onLine(String(ev.data));
             res(true);
           }
@@ -1941,6 +2002,9 @@ setTimeout(() => { arena.init(); pz.init(); }, 0); // after LEVELS and the rest 
 
 // ------------------------------------------------------------- screen analyzer (for the Discord app)
 const scr = (() => {
+  // element lookup that also finds things moved into the Float on top window
+  const _els = {};
+  const $ = (id) => _els[id] || (_els[id] = document.getElementById(id) || (pip && pip.document.getElementById(id)));
   let board = null, stream = null, video = null, timer = null, paused = false;
   let grid = null, ch = null, flipped = false, model = null, baseTpl = null, showFor = 'auto';
   let lastSig = '', stableSig = '', unexplained = 0, lost = 0, lastMove = null, gen = 0, lines = {};
@@ -2038,8 +2102,16 @@ const scr = (() => {
       unexplained = 0; status('Watching'); analyse();
     } else if (tr.cost > 0 && ++unexplained >= 2) { unexplained = 0; startFrom(cells); analyse(); }
   }
+  // a position the engine can safely look at: one king each, and the side that just moved isn't in check
+  function sane(fen) {
+    const pl = fen.split(' ')[0];
+    if ((pl.match(/K/g) || []).length !== 1 || (pl.match(/k/g) || []).length !== 1) return false;
+    if (/[Pp]/.test(pl.split('/')[0] + pl.split('/')[7])) return false;
+    try { const g = new Chess(fen); const f = fen.split(' '); f[1] = f[1] === 'w' ? 'b' : 'w'; f[3] = '-'; if (new Chess(f.join(' ')).inCheck()) return false; return !!g; } catch (_) { return false; }
+  }
   async function analyse() {
     if (!ch) return;
+    if (!sane(ch.fen())) { status('Reading the board again…', 'warn'); ch = null; stableSig = ''; return; }
     $('scrEmpty').style.display = 'none';
     $('scrLive').hidden = false;
     const fen = ch.fen(), my = ++gen;
@@ -2076,19 +2148,27 @@ const scr = (() => {
       $('scrLines').innerHTML = lh;
     } else { $('scrMove').textContent = '…'; $('scrDepth').textContent = 'thinking…'; }
   }
-  async function share() {
+  // kind 'chess': Chrome opens its picker on the Tabs list so you can pick your Chess.com tab;
+  // anything else: windows and screens too (Discord, other sites, desktop apps)
+  async function share(kind) {
+    if (stream) stopShare();
     try {
       await ensureLibs();
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 8 }, audio: false });
+      const opts = kind === 'chess'
+        ? { video: { displaySurface: 'browser', frameRate: 8 }, audio: false, preferCurrentTab: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'include', monitorTypeSurfaces: 'exclude' }
+        : { video: { frameRate: 8 }, audio: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'include' };
+      stream = await navigator.mediaDevices.getDisplayMedia(opts);
     } catch (e) {
-      $('scrStatus').textContent = 'Screen sharing was cancelled or isn’t allowed here.';
+      stream = null;
+      $('scrStatus').textContent = 'Connecting was cancelled. Click Connect and pick your Chess.com tab.';
       return;
     }
+    try { localStorage.setItem('sfaLastConnect', kind === 'chess' ? 'chess' : 'other'); } catch (_) {}
     video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = stream; await video.play().catch(() => {});
     stream.getVideoTracks()[0].addEventListener('ended', stopShare);
     grid = null; ch = null; lastSig = stableSig = '';
     $('scrStart').hidden = true; $('scrPrevSec').hidden = false;
-    status('Looking for a board…', 'warn');
+    status(kind === 'chess' ? 'Connected · looking for the board…' : 'Looking for a board…', 'warn');
     clearInterval(timer); timer = setInterval(tick, 600);
   }
   function stopShare() {
@@ -2096,6 +2176,50 @@ const scr = (() => {
     if (stream) stream.getTracks().forEach((t) => t.stop());
     stream = null; video = null;
     $('scrStart').hidden = false; $('scrPrevSec').hidden = true;
+    if (pip) pip.close();
+  }
+
+  // ---- Float on top: moves the eval bar, board and best-move card into a small window that
+  // stays above every other window (Chrome's Document Picture-in-Picture), and back when closed.
+  let pip = null;
+  async function float() {
+    if (pip) { pip.close(); return; }
+    if (!('documentPictureInPicture' in window)) {
+      $('scrStatus').textContent = 'Float on top needs Chrome 116 or newer.';
+      return;
+    }
+    try { pip = await documentPictureInPicture.requestWindow({ width: 340, height: 600 }); } catch (_) { pip = null; return; }
+    const d = pip.document;
+    d.title = 'Stockfish Arrow';
+    for (const st of document.querySelectorAll('style')) d.head.appendChild(st.cloneNode(true));
+    const sprite = document.querySelector('body > svg'); if (sprite) d.body.appendChild(sprite.cloneNode(true));
+    const extra = d.createElement('style');
+    extra.textContent = `html,body{background:var(--bg);margin:0;height:100%;overflow:hidden}
+      .pip{display:flex;flex-direction:column;height:100%;padding:10px;gap:10px;box-sizing:border-box}
+      .pip-top{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;align-items:stretch}
+      .pip-top .evalbar{height:auto!important;width:18px!important}
+      .pip .rp-sec{background:var(--panel);border-radius:8px;padding:12px 14px;margin:0;overflow:auto;flex:1;min-height:0}
+      .pip .scr-best .mv{font-size:26px}
+      .pip-bar{display:flex;align-items:center;gap:8px;font:800 13px inherit;color:var(--dim)}
+      .pip-bar img{border-radius:5px}.pip-bar span{flex:1}`;
+    d.head.appendChild(extra);
+    const root = d.createElement('div'); root.className = 'pip';
+    const bar = d.createElement('div'); bar.className = 'pip-bar';
+    bar.innerHTML = '<img src="' + new URL('app/icon-192.png', location.href) + '" width="18" height="18" alt=""><span>Stockfish Arrow</span>';
+    const top = d.createElement('div'); top.className = 'pip-top';
+    const moved = [$('scrEval'), $('scrBoardWrap'), $('scrLive')];
+    const marks = moved.map((el) => { const m = document.createComment('pip'); el.parentNode.insertBefore(m, el); return m; });
+    top.append(moved[0], moved[1]);
+    root.append(bar, top, moved[2]);
+    d.body.appendChild(root);
+    $('scrFloat').textContent = '⧉ Back to this window';
+    pip.addEventListener('pagehide', () => {
+      moved.forEach((el, i) => marks[i].parentNode.insertBefore(el, marks[i]));
+      marks.forEach((m) => m.remove());
+      pip = null;
+      $('scrFloat').textContent = '⧉ Float on top';
+    });
+    if (ch) draw(ch.fen());
   }
   // drag a box on the preview to pick the board by hand
   (() => {
@@ -2123,7 +2247,9 @@ const scr = (() => {
       board = createBoard($('scrBoard'));
       board.set({ fen: START });
       setEvalBar($('scrEval'), { cp: 0, mate: null }, false);
-      $('scrShare').addEventListener('click', share);
+      $('scrShare').addEventListener('click', () => share('any'));
+      $('scrConnect').addEventListener('click', () => share('chess'));
+      $('scrFloat').addEventListener('click', float);
       $('scrStop').addEventListener('click', stopShare);
       $('scrPause').addEventListener('click', (e) => { paused = !paused; e.target.textContent = paused ? '▶ Resume' : '❚❚ Pause'; status(paused ? 'Paused' : 'Watching', paused ? 'warn' : null); });
       $('scrFlip').addEventListener('click', () => {
@@ -2145,6 +2271,35 @@ const scr = (() => {
   };
 })();
 scr.init();
+
+// ------------------------------------------------------------- install as an app
+const app = (() => {
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true;
+  let deferred = null;
+  if (standalone()) document.documentElement.classList.add('is-app');
+  if (standalone() && (!location.hash || location.hash === '#home')) location.hash = '#screen';
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
+  addEventListener('appinstalled', () => { deferred = null; help('done'); });
+  function help(kind) {
+    const dlg = document.getElementById('appDlg'), body = document.getElementById('appDlgBody');
+    const ua = navigator.userAgent, chromeLike = /Chrome|CriOS|Edg/.test(ua) && !/OPR/.test(ua);
+    if (kind === 'done') body.innerHTML = '<p><b>Installed.</b> Stockfish Arrow is in your apps now. Open it, click <b>Connect to Chess.com</b> and pick your Chess.com tab.</p>';
+    else if (chromeLike) body.innerHTML = '<p>Chrome didn\'t offer the install button just now. You can install it from the menu instead:</p><ol><li>Click the <b>⋮</b> menu at the top right of Chrome.</li><li>Choose <b>Cast, save and share</b>, then <b>Install page as app…</b> (or <b>Install Stockfish Arrow</b>).</li><li>Click <b>Install</b>.</li></ol><p>If it\'s already installed, open it from your apps or the shelf.</p>';
+    else body.innerHTML = '<p>Installing as an app works in <b>Chrome</b> or <b>Edge</b> on Windows, Mac and Chromebook. Open this page in Chrome and click <b>Download as an app</b> again.</p>';
+    dlg.hidden = false;
+    document.getElementById('appDlgOk').onclick = () => { dlg.hidden = true; };
+  }
+  async function install() {
+    if (standalone()) { location.hash = '#screen'; return; }
+    if (!deferred) { help(); return; }
+    deferred.prompt();
+    try { await deferred.userChoice; } catch (_) {}
+    deferred = null;
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-app-install]'); if (b) { e.preventDefault(); install(); } });
+  return { install, standalone };
+})();
 
 // ------------------------------------------------------------- downloads
 const EXT_FILES = ['manifest.json', 'background.js', 'offscreen.html', 'offscreen.js', 'content.js', 'lib/theme.js', 'lib/vfx.js', 'lib/sfx.js', 'site-sync.js', 'content.css', 'popup.html', 'popup.js',
@@ -2212,7 +2367,7 @@ async function buildAndSave(kind) {
       (m) => { bar.style.width = (50 + m.percent / 2) + '%'; });
     bar.style.width = '100%';
     msg.textContent = 'Confirm the download to save the file.';
-    await api.save({ filename: kind === 'full' ? 'stockfish-arrow-v7.5.zip' : 'stockfish-arrow-v7.5-lite.zip', data: blob });
+    await api.save({ filename: kind === 'full' ? 'stockfish-arrow-v7.6.zip' : 'stockfish-arrow-v7.6-lite.zip', data: blob });
     msg.textContent = 'Saved. Now follow the steps below.';
   } catch (e) {
     const code = e && e.code;
@@ -3283,5 +3438,12 @@ const play = (() => {
 route();
 })();
 </script>
+<div class="appdlg" id="appDlg" hidden role="dialog" aria-modal="true" aria-labelledby="appDlgT">
+  <div class="card">
+    <h3 id="appDlgT"><img src="app/icon-192.png" alt="" width="28" height="28">Download Stockfish Arrow</h3>
+    <div class="bd" id="appDlgBody"></div>
+    <div class="ft"><button class="btn" id="appDlgOk" type="button">Got it</button></div>
+  </div>
+</div>
 </body>
 </html>

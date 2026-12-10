@@ -1,0 +1,23 @@
+{
+  "name": "Stockfish Arrow",
+  "short_name": "Stockfish Arrow",
+  "description": "Stockfish's best move for the game you're playing. Connect it to your Chess.com tab, or any board on your screen.",
+  "id": "./?app",
+  "start_url": "./?app#screen",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#312e2b",
+  "theme_color": "#262522",
+  "orientation": "any",
+  "categories": ["games", "utilities"],
+  "icons": [
+    { "src": "app/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "app/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Connect to Chess.com", "url": "./?app#screen", "icons": [{ "src": "app/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Analysis Board", "url": "./?app#play", "icons": [{ "src": "app/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
