@@ -702,6 +702,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
     <li><b>Connect to Chess.com, no extension needed.</b> Click Connect, pick your Chess.com tab, and Stockfish follows the game live with the best move, arrows, eval and why. "Connect another game" works with any window, like Discord.</li>
     <li><b>Float on top.</b> Pops the board and best move into a small window that stays above your game.</li>
     <li><b>Sharper board reading.</b> If a piece's colour is misread and the position comes out impossible, like two black queens and no white one, the reader fixes it. The engine also restarts by itself if it ever crashes.</li>
+    <li><b>Faster, lighter Connect.</b> Board reading now runs on every incoming frame instead of a fixed timer, so it finds the board and the first move noticeably quicker. It remembers your board's crop so reconnecting doesn't need a redraw, recovers with a one-click Reconnect if the share drops, and pauses itself while the tab is hidden to save battery.</li>
   </ul></div>
   <div class="rel"><h2>v7.5</h2><time>December 2026</time><ul>
     <li><b>Film-style glow.</b> Every effect now goes through a bloom pass, so bright things get a soft halo like movie VFX.</li>
@@ -813,6 +814,17 @@ html.is-app [data-app-install]{display:none!important}
 html.is-app .side-foot{display:none}
 @media (display-mode: window-controls-overlay){.side{padding-top:env(titlebar-area-height,0)}}
 .scr-steps li{margin:4px 0}.scr-steps b{color:#fff}
+/* reconnect banner + perf/setup polish */
+.scr-dropped{display:flex;align-items:center;gap:10px;background:rgba(220,70,70,.12);border:1px solid rgba(220,70,70,.35);border-radius:8px;padding:10px 12px;margin-bottom:10px;animation:dropIn .25s ease}
+.scr-dropped[hidden]{display:none}
+@keyframes dropIn{from{opacity:0;transform:translateY(-4px)}}
+.scr-dropped .dot{width:9px;height:9px;border-radius:50%;background:#e05a5a;flex:none;box-shadow:0 0 0 4px rgba(224,90,90,.25);animation:ring 1.1s ease-in-out infinite}
+.scr-dropped span{flex:1;font-size:13px;font-weight:700;color:#fff}
+.scr-dropped button{flex:none}
+.scr-pre .tip.hunting{animation:tipPulse 1.4s ease-in-out infinite}
+@keyframes tipPulse{0%,100%{opacity:1}50%{opacity:.55}}
+.scr-notboard{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.7);border-radius:5px;padding:3px 9px;font-size:11px;font-weight:700;color:var(--green-h);pointer-events:auto;cursor:pointer;border:0;display:none}
+.scr-notboard:hover{color:#fff}
 </style>
 <main id="v-screen" class="view"><div class="wrap">
   <div class="scr">
@@ -849,8 +861,9 @@ html.is-app .side-foot{display:none}
         <div class="lines" id="scrLines" style="margin-top:10px"></div>
       </div>
       <div class="rp-sec" id="scrPrevSec" hidden>
+        <div class="scr-dropped" id="scrDropped" hidden><span class="dot"></span><span id="scrDroppedTxt">Connection lost.</span><button class="btn small" id="scrReconnect">Reconnect</button></div>
         <div class="lbl">Your shared screen <span class="hint">drag a box to pick the board</span></div>
-        <div class="scr-pre" id="scrPre"><canvas id="scrCanvas"></canvas><div class="box" id="scrBox"></div><span class="tip" id="scrTip">Looking for a board…</span></div>
+        <div class="scr-pre" id="scrPre"><canvas id="scrCanvas"></canvas><div class="box" id="scrBox"></div><span class="tip" id="scrTip">Looking for a board…</span><button class="scr-notboard" id="scrNotBoard" type="button">Not the board? Clear</button></div>
         <div class="scr-stat"><span class="scr-dot" id="scrDot"></span><span id="scrStatus">Starting…</span></div>
         <div class="tools">
           <button class="btn small" id="scrFloat" title="A small always-on-top window that stays over your game">⧉ Float on top</button>
@@ -2009,6 +2022,8 @@ const scr = (() => {
   let grid = null, ch = null, flipped = false, model = null, baseTpl = null, showFor = 'auto';
   let lastSig = '', stableSig = '', unexplained = 0, lost = 0, lastMove = null, gen = 0, lines = {};
   let libs = null;
+  let lastKind = 'chess', userStopped = true, rvfcId = 0, busy = false, scale = 1, hunting = 0;
+  const MAX_DIM = 960; // downscale captures above this so pixel-scanning stays cheap on low-end hardware
   const canvas = document.createElement('canvas');
   const loadScript = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
   function ensureLibs() {
@@ -2038,7 +2053,9 @@ const scr = (() => {
   function status(t, kind) { $('scrStatus').textContent = t; $('scrDot').className = 'scr-dot ' + (kind || (paused ? '' : grid ? 'live' : 'warn')); }
   function frame() {
     if (!video || !video.videoWidth) return null;
-    const w = video.videoWidth, h = video.videoHeight;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    scale = Math.min(1, MAX_DIM / Math.max(vw, vh));
+    const w = Math.round(vw * scale), h = Math.round(vh * scale);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const g = canvas.getContext('2d', { willReadFrequently: true });
     g.drawImage(video, 0, 0, w, h);
@@ -2052,12 +2069,37 @@ const scr = (() => {
     const W = 520, k = W / video.videoWidth;
     pc.width = W; pc.height = Math.round(video.videoHeight * k);
     pc.getContext('2d').drawImage(video, 0, 0, pc.width, pc.height);
-    const box = $('scrBox');
+    const box = $('scrBox'), tip = $('scrTip'), notBoard = $('scrNotBoard');
     if (grid) {
-      const r = pc.getBoundingClientRect(), s = r.width / video.videoWidth;
+      const r = pc.getBoundingClientRect(), s = r.width / (video.videoWidth * scale);
       Object.assign(box.style, { display: 'block', left: grid.x * s + 'px', top: grid.y * s + 'px', width: grid.size * s + 'px', height: grid.size * s + 'px' });
-      $('scrTip').textContent = 'Board found';
-    } else { box.style.display = 'none'; $('scrTip').textContent = 'Looking for a board… or drag a box around it'; }
+      tip.textContent = 'Board found'; tip.classList.remove('hunting');
+      if (notBoard) notBoard.style.display = 'block';
+      hunting = 0;
+    } else {
+      box.style.display = 'none';
+      hunting++;
+      tip.textContent = hunting > 5 ? 'Still looking — try dragging a box around the board' : 'Looking for a board…';
+      tip.classList.add('hunting');
+      if (notBoard) notBoard.style.display = 'none';
+    }
+  }
+  // remember the last hand-picked crop (as a fraction of the capture size) so reconnecting to
+  // the same window/tab doesn't need the box re-drawn every time
+  function saveCrop() {
+    if (!grid || !video || !video.videoWidth) return;
+    try {
+      localStorage.setItem('sfaScreenCrop', JSON.stringify({
+        xf: grid.x / (video.videoWidth * scale), yf: grid.y / (video.videoHeight * scale), sf: grid.size / (video.videoWidth * scale),
+      }));
+    } catch (_) {}
+  }
+  function loadCrop() {
+    try {
+      const c = JSON.parse(localStorage.getItem('sfaScreenCrop') || 'null');
+      if (!c || !video || !video.videoWidth) return null;
+      return { x: c.xf * video.videoWidth * scale, y: c.yf * video.videoHeight * scale, size: c.sf * video.videoWidth * scale };
+    } catch (_) { return null; }
   }
   const sigOf = (cells) => cells.map((q) => (q.occ ? q.color || '?' : '.')).join('');
   function read(img) {
@@ -2077,18 +2119,29 @@ const scr = (() => {
     lastMove = null; status('Watching');
     return true;
   }
+  let cropTried = false;
   async function tick() {
-    if (paused || !video) return;
+    if (paused || !video || busy) return;
+    busy = true;
+    try {
     preview();
     const img = frame();
     if (!img) return;
     if (!grid) {
-      const r = SFAVision.findBoard(img, { minFrac: 0.12 });
-      if (!r) { status('No board found yet. Drag a box around it in the preview', 'warn'); return; }
-      grid = r;
+      if (!cropTried) {
+        cropTried = true;
+        const saved = loadCrop();
+        if (saved) { const r = SFAVision.refine(img, saved); if (r.score > 0) grid = r; }
+      }
+      if (!grid) {
+        const r = SFAVision.findBoard(img, { minFrac: 0.12 });
+        if (!r) { status('No board found yet. Drag a box around it in the preview', 'warn'); return; }
+        grid = r;
+        saveCrop();
+      }
     }
     const cells = read(img);
-    if (!cells) { if (++lost > 4) { lost = 0; grid = null; } return; }
+    if (!cells) { if (++lost > 4) { lost = 0; grid = null; cropTried = false; } return; }
     lost = 0;
     const sig = sigOf(cells);
     if (sig !== lastSig) { lastSig = sig; return; }
@@ -2101,7 +2154,35 @@ const scr = (() => {
       for (const m of tr.moves) { try { ch.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] || 'q' }); } catch (_) {} lastMove = m; }
       unexplained = 0; status('Watching'); analyse();
     } else if (tr.cost > 0 && ++unexplained >= 2) { unexplained = 0; startFrom(cells); analyse(); }
+    } finally { busy = false; }
   }
+  // drive tick() off actual decoded video frames instead of a fixed timer — skips work when no
+  // new frame has arrived, and (per spec) pauses by itself while the tab is hidden and not floated
+  let usingRvfc = false;
+  function scheduleLoop() {
+    if (!video) return;
+    usingRvfc = !!video.requestVideoFrameCallback;
+    const step = async () => {
+      if (!video || !stream) return;
+      await tick();
+      if (video && stream) rvfcId = video.requestVideoFrameCallback(step);
+    };
+    if (usingRvfc) rvfcId = video.requestVideoFrameCallback(step);
+    else timer = setInterval(tick, 600);
+  }
+  function stopLoop() {
+    if (usingRvfc && video && video.cancelVideoFrameCallback && rvfcId) { try { video.cancelVideoFrameCallback(rvfcId); } catch (_) {} }
+    if (timer) clearInterval(timer);
+    timer = null; rvfcId = 0; usingRvfc = false;
+  }
+  // skip analysis while the tab/window is hidden and not floating on top — no point burning CPU
+  // scanning frames nobody can see, and it's a real battery win on a Chromebook
+  let autoPaused = false;
+  document.addEventListener('visibilitychange', () => {
+    if (!stream) return;
+    if (document.hidden && !pip) { if (!paused) { autoPaused = true; paused = true; } }
+    else if (autoPaused) { autoPaused = false; paused = false; status('Watching'); }
+  });
   // a position the engine can safely look at: one king each, and the side that just moved isn't in check
   function sane(fen) {
     const pl = fen.split(' ')[0];
@@ -2151,7 +2232,10 @@ const scr = (() => {
   // kind 'chess': Chrome opens its picker on the Tabs list so you can pick your Chess.com tab;
   // anything else: windows and screens too (Discord, other sites, desktop apps)
   async function share(kind) {
+    lastKind = kind;
+    userStopped = true; // a fresh share() call always counts as intentional, even if it's a reconnect
     if (stream) stopShare();
+    $('scrDropped').hidden = true;
     try {
       await ensureLibs();
       const opts = kind === 'chess'
@@ -2165,17 +2249,32 @@ const scr = (() => {
     }
     try { localStorage.setItem('sfaLastConnect', kind === 'chess' ? 'chess' : 'other'); } catch (_) {}
     video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = stream; await video.play().catch(() => {});
-    stream.getVideoTracks()[0].addEventListener('ended', stopShare);
-    grid = null; ch = null; lastSig = stableSig = '';
+    userStopped = false; // from here on, the track ending means it was dropped, not chosen
+    stream.getVideoTracks()[0].addEventListener('ended', onTrackEnded);
+    grid = null; ch = null; lastSig = stableSig = ''; cropTried = false; hunting = 0; autoPaused = false; paused = false;
     $('scrStart').hidden = true; $('scrPrevSec').hidden = false;
     status(kind === 'chess' ? 'Connected · looking for the board…' : 'Looking for a board…', 'warn');
-    clearInterval(timer); timer = setInterval(tick, 600);
+    stopLoop(); scheduleLoop();
   }
-  function stopShare() {
-    clearInterval(timer); timer = null;
+  // a track can end because the user clicked Stop (expected) or because Chrome/the OS dropped the
+  // share — a closed tab, "Stop sharing" from Chrome's own bar, a permission revoke. Only the second
+  // case gets a reconnect banner instead of silently falling back to the start screen.
+  function onTrackEnded() {
+    if (userStopped) { stopShare(); return; }
+    stopLoop();
     if (stream) stream.getTracks().forEach((t) => t.stop());
     stream = null; video = null;
-    $('scrStart').hidden = false; $('scrPrevSec').hidden = true;
+    if (pip) pip.close();
+    $('scrDroppedTxt').textContent = 'Connection lost — the share ended unexpectedly.';
+    $('scrDropped').hidden = false;
+    status('Disconnected', 'warn');
+  }
+  function stopShare() {
+    userStopped = true;
+    stopLoop();
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = null; video = null;
+    $('scrStart').hidden = false; $('scrPrevSec').hidden = true; $('scrDropped').hidden = true;
     if (pip) pip.close();
   }
 
@@ -2231,7 +2330,7 @@ const scr = (() => {
       Object.assign($('scrBox').style, { display: 'block', left: Math.min(a[0], b[0] < a[0] ? a[0] - s : a[0]) + 'px', top: (b[1] < a[1] ? a[1] - s : a[1]) + 'px', width: s + 'px', height: s + 'px' });
     });
     pre.addEventListener('pointerup', (e) => {
-      if (!a) return; const b = pt(e), s = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])), k = video.videoWidth / a[2];
+      if (!a) return; const b = pt(e), s = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])), k = (video.videoWidth * scale) / a[2];
       const x = b[0] < a[0] ? a[0] - s : a[0], y = b[1] < a[1] ? a[1] - s : a[1];
       a = null;
       if (s < 30) return;
@@ -2239,6 +2338,7 @@ const scr = (() => {
       const r = SFAVision.refine(img, { x: x * k, y: y * k, size: s * k });
       grid = r.score > 0 ? r : { x: x * k, y: y * k, size: s * k };
       ch = null; lastSig = stableSig = '';
+      saveCrop();
       status(r.score > 0 ? 'Board locked · reading…' : 'Board set (couldn’t snap to its grid)', r.score > 0 ? null : 'warn');
     });
   })();
@@ -2251,6 +2351,12 @@ const scr = (() => {
       $('scrConnect').addEventListener('click', () => share('chess'));
       $('scrFloat').addEventListener('click', float);
       $('scrStop').addEventListener('click', stopShare);
+      $('scrReconnect').addEventListener('click', () => share(lastKind));
+      $('scrNotBoard').addEventListener('click', () => {
+        grid = null; ch = null; lastSig = stableSig = ''; cropTried = true; // don't immediately reuse the bad saved crop
+        try { localStorage.removeItem('sfaScreenCrop'); } catch (_) {}
+        status('Cleared · looking for the board again…', 'warn');
+      });
       $('scrPause').addEventListener('click', (e) => { paused = !paused; e.target.textContent = paused ? '▶ Resume' : '❚❚ Pause'; status(paused ? 'Paused' : 'Watching', paused ? 'warn' : null); });
       $('scrFlip').addEventListener('click', () => {
         flipped = !flipped;
