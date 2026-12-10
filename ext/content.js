@@ -12,7 +12,7 @@
   const DEFAULTS = {
     enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true,
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
-    arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, bestColor: '',
+    arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, bestColor: '',
   };
   // Move classifications, coloured like Chess.com's Game Review
   const CLASS_COLOR = { best: '#81b64c', brilliant: '#26c2a3', great: '#749bbf', book: '#a88865' };
@@ -323,8 +323,9 @@
     '<feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#000" flood-opacity="0.4"/></filter>' +
     '<filter id="sfa-glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="6" result="a"/><feGaussianBlur stdDeviation="16" result="b"/>' +
     '<feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="a"/></feMerge></filter></defs>' +
-    '<g class="sfa-arrows"></g>';
+    '<g class="sfa-arrows"></g><g class="sfa-fx"></g>';
   const arrowLayer = boardSvg.querySelector('.sfa-arrows');
+  const boardFxLayer = boardSvg.querySelector('.sfa-fx');
 
   function ensureBoardSvg() {
     if (!boardEl) return false;
@@ -599,6 +600,67 @@
     const dur = Math.max(0.26, Math.min(0.5, g.len / 900)).toFixed(2);
     return `<g class="${cls}" opacity="${a.opacity}" style="--sfa-draw:${dur}s" filter="url(#sfa-shadow)" mask="url(#${id}m)"><defs>${defs}</defs>${body}</g>` +
       (fx ? `<g style="--sfa-draw:${dur}s">${fx}</g>` : '') + chip;
+  }
+
+  // ---------------------------------------------------------------- board effects
+  // A captured piece bursts into shards; checkmate sets off confetti, a gold ring and a red "#".
+  const fxG = (html, ms) => {
+    if (!ensureBoardSvg()) return null;
+    const g = document.createElementNS(SVGNS, 'g');
+    g.innerHTML = html;
+    boardFxLayer.appendChild(g);
+    if (ms) setTimeout(() => g.remove(), ms);
+    return g;
+  };
+  function captureBurst(sq, side) {
+    const [x, y] = squareCenter(sq);
+    const cols = side === 'w' ? ['#ffffff', '#ece9e3', '#c9c6bf'] : ['#4a4743', '#262421', '#6b6863'];
+    let h = `<circle class="sfa-fx-ring" cx="${x}" cy="${y}" r="30" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="5" style="transform-origin:${x}px ${y}px"/>` +
+      `<circle class="sfa-fx-flash" cx="${x}" cy="${y}" r="46" fill="#fff" style="transform-origin:${x}px ${y}px"/>`;
+    for (let i = 0; i < 16; i++) {
+      const t = (i / 16) * Math.PI * 2 + Math.random() * 0.4, d = 60 + Math.random() * 55, sz = 5 + Math.random() * 8;
+      h += `<rect class="sfa-fx-shard" x="${(x - sz / 2).toFixed(1)}" y="${(y - sz / 2).toFixed(1)}" width="${sz.toFixed(1)}" height="${sz.toFixed(1)}" rx="1.5" fill="${cols[i % 3]}" stroke="rgba(0,0,0,.4)" stroke-width="1"` +
+        ` style="--dx:${(Math.cos(t) * d).toFixed(1)}px;--dy:${(Math.sin(t) * d).toFixed(1)}px;--r:${Math.round(Math.random() * 540 - 270)}deg;animation-delay:${Math.round(Math.random() * 40)}ms"/>`;
+    }
+    fxG(h, 950);
+  }
+  let mateFx = null;
+  function celebrate(kingSq) {
+    if (mateFx) mateFx.remove();
+    const [x, y] = squareCenter(kingSq);
+    const cols = ['#f7c631', '#81b64c', '#48c1f9', '#fa412d', '#ffffff', '#ffa459'];
+    let h = `<circle class="sfa-fx-gold" cx="${x}" cy="${y}" r="46" fill="none" stroke="#f7c631" stroke-width="8" style="transform-origin:${x}px ${y}px"/>` +
+      `<circle class="sfa-fx-gold sfa-fx-gold2" cx="${x}" cy="${y}" r="46" fill="none" stroke="#fff" stroke-width="4" style="transform-origin:${x}px ${y}px"/>`;
+    for (let i = 0; i < 70; i++) {
+      const sx = 400 + (Math.random() - 0.5) * 240, dx = (Math.random() - 0.5) * 950, dy = -(260 + Math.random() * 400);
+      h += `<rect class="sfa-fx-conf" x="${sx.toFixed(0)}" y="440" width="${(8 + Math.random() * 9).toFixed(0)}" height="${(5 + Math.random() * 5).toFixed(0)}" rx="1" fill="${cols[i % cols.length]}"` +
+        ` style="--dx:${dx.toFixed(0)}px;--dy:${dy.toFixed(0)}px;--r:${Math.round(Math.random() * 900)}deg;animation-delay:${Math.round(Math.random() * 200)}ms"/>`;
+    }
+    const bx = Math.min(x + 36, 778), by = Math.max(y - 36, 22);
+    h += `<g class="sfa-fx-mate" style="transform-origin:${bx}px ${by}px"><circle cx="${bx}" cy="${by}" r="21" fill="#fa412d" stroke="#fff" stroke-width="3"/>` +
+      `<text x="${bx}" y="${by + 8}" text-anchor="middle" font-size="24" font-weight="900" fill="#fff" font-family="-apple-system,Segoe UI,sans-serif">#</text></g>`;
+    mateFx = fxG(h, 0);
+    if (mateFx) setTimeout(() => { if (mateFx) mateFx.querySelectorAll('.sfa-fx-conf,.sfa-fx-gold').forEach((e) => e.remove()); }, 2800);
+  }
+  // work out which single move turned the last position into this one, then play its effect
+  function boardFx(prev, next) {
+    if (mateFx) { mateFx.remove(); mateFx = null; }
+    if (settings.fxBoard === false || !prev || !next) return;
+    let g;
+    try { g = new Chess(prev.fen); } catch (_) { return; }
+    const want = placementOf(next.fen);
+    for (const m of g.moves({ verbose: true })) {
+      g.move(m);
+      const hit = placementOf(g.fen()) === want;
+      const mate = hit && g.isCheckmate();
+      let king = null;
+      if (mate) for (const row of g.board()) for (const c of row) if (c && c.type === 'k' && c.color === g.turn()) king = c.square;
+      g.undo();
+      if (!hit) continue;
+      if (m.captured) captureBurst(m.flags.includes('e') ? m.to[0] + m.from[1] : m.to, m.color === 'w' ? 'b' : 'w');
+      if (king) setTimeout(() => celebrate(king), 160);
+      return;
+    }
   }
 
   // Only redraw when the arrows change. A brand new position draws arrows in; a deeper search
@@ -929,6 +991,11 @@
     const ab = ebar.querySelector('.sfa-eb-abbr');
     ab.textContent = scoreAbbr(sc);
     ab.className = 'sfa-eb-abbr ' + (isNeg(sc) ? 'sfa-eb-light' : 'sfa-eb-dark');
+    // a big swing makes the bar flash
+    if (renderEvalBar.last != null && Math.abs(pct - renderEvalBar.last) >= 18) {
+      ebar.classList.remove('sfa-eb-swing'); void ebar.offsetWidth; ebar.classList.add('sfa-eb-swing');
+    }
+    renderEvalBar.last = pct;
   }
 
   // ---- why the best move is best
@@ -1869,8 +1936,10 @@
     const known = Explain ? Explain.openingFor(next.hist || [next.fen], OPENINGS) : null;
     if (known) openingName = known[1];
     else if (next.hist || !next.exact || placementOf(next.fen) === START) openingName = '';
+    const prevPos = pos;
     pos = next;
     dock.dataset.fen = pos.fen;
+    if (!flipChanged) try { boardFx(prevPos, next); } catch (_) {}
     lines = {};
     searchDone = false;
     expl = null;
