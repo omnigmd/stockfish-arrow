@@ -234,7 +234,7 @@ body{padding-left:146px}
   </nav>
   <div class="side-cta">
     <a class="btn" href="#play">Analyze</a>
-    <a class="btn gray" href="#extension">Get v7.1</a>
+    <a class="btn gray" href="#extension">Get v7.2</a>
   </div>
   <div class="side-foot">Free · runs in your browser · Stockfish 19</div>
 </aside>
@@ -500,7 +500,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 </style>
 <main id="v-extension" class="view"><div class="wrap">
   <div class="page-head">
-    <h1>Stockfish Arrow <span class="vtag">v7.1</span> for Chrome</h1>
+    <h1>Stockfish Arrow <span class="vtag">v7.2</span> for Chrome</h1>
     <p>Stockfish 19 on Chess.com, Lichess and now any chess board in a tab, like Discord's Chess in the Park: best-move arrows that explain why each move is best, an eval bar, Game Review, puzzles made from your own mistakes, and an AI Coach you can ask anything. No extension needed for this site's own board.</p>
   </div>
 
@@ -543,7 +543,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
   </div>
 
   <div class="steps">
-    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow-v7.1.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
+    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow-v7.2.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
     <div class="step"><h3>Open Chrome's extensions page</h3><p>Type <code>chrome://extensions</code> in the address bar (websites aren't allowed to link there) and turn on <b>Developer mode</b> in the top right.</p>
       <div class="acts"><button class="btn small gray" data-copy="chrome://extensions">Copy chrome://extensions</button><span class="dlmsg" data-copied></span></div></div>
     <div class="step"><h3>Load the extension</h3><p>Click <b>Load unpacked</b> and pick the <b>inner</b> <code>stockfish-arrow</code> folder, the one with <code>manifest.json</code> inside.</p>
@@ -678,7 +678,12 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 <main id="v-changelog" class="view"><div class="wrap"><div class="cl">
   <h1>What's new</h1>
   <p>Every update to Stockfish Arrow and this site.</p>
-  <div class="rel new"><h2>v7.1 <span class="tag">Latest</span></h2><time>December 2026</time><ul>
+  <div class="rel new"><h2>v7.2 <span class="tag">Latest</span></h2><time>December 2026</time><ul>
+    <li><b>Chess.com theme sync</b>: your board, piece set, square colours, highlight colour, background and sound set come across automatically from Chess.com. Change them in Chess.com's Board &amp; Pieces settings and Stockfish Arrow follows within seconds.</li>
+    <li>The puzzles page, stats page, popup and this website use your synced board and pieces; puzzles also play your Chess.com sound set.</li>
+    <li>Turn it off any time with <b>Use my Chess.com theme</b> in the popup.</li>
+  </ul></div>
+  <div class="rel"><h2>v7.1</h2><time>December 2026</time><ul>
     <li><b>Key moments</b> in Game Review: jump straight to the turning points of the game.</li>
     <li><b>Coach notes</b> for every reviewed move: why it was good or bad, the reply it allows, and what was better.</li>
     <li><b>Retry mistakes</b>: replay any mistake as a puzzle straight from the review.</li>
@@ -1146,6 +1151,29 @@ function setEvalBar(el, sc, flipped, label) {
 
 // ------------------------------------------------------------- board renderer (SVG, 800×800) + drag & drop
 const SVGNS = 'http://www.w3.org/2000/svg';
+// ---- Your Chess.com theme, handed over by the Stockfish Arrow extension (board, pieces, colours)
+const okUrl = (u) => typeof u === 'string' && /^https:\/\/(assets-themes\.chess\.com|images\.chesscomfiles\.com)\/[\w\-./]+$/.test(u);
+const okCol = (c) => typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c);
+function cleanSkin(t) {
+  if (!t || t.sync === false) return null;
+  const pieces = {};
+  for (const c of 'wb') for (const p of 'pnbrqk') { const u = t.pieces && t.pieces[c + p]; if (okUrl(u)) pieces[c + p] = u; }
+  const out = { board: okUrl(t.board) ? t.board : '', light: okCol(t.light) ? t.light : '', dark: okCol(t.dark) ? t.dark : '', hl: okCol(t.hl) ? t.hl : '', pieces: Object.keys(pieces).length === 12 ? pieces : null };
+  return out.pieces || out.board || out.light ? out : null;
+}
+let SKIN = null;
+try { SKIN = cleanSkin(JSON.parse(localStorage.getItem('sfaSkin') || 'null')); } catch (_) {}
+const BOARDS = new Set();
+window.addEventListener('message', (e) => {
+  if (e.source !== window || !e.data || e.data.type !== 'sfa-theme') return;
+  SKIN = cleanSkin(e.data.theme);
+  try { SKIN ? localStorage.setItem('sfaSkin', JSON.stringify(SKIN)) : localStorage.removeItem('sfaSkin'); } catch (_) {}
+  for (const b of BOARDS) b.reskin();
+  document.documentElement.classList.toggle('cc-synced', !!SKIN);
+});
+const skinLight = () => (SKIN && SKIN.light) || '#ebecd0';
+const skinDark = () => (SKIN && SKIN.dark) || '#739552';
+const skinHl = (a) => { const h = SKIN && SKIN.hl; if (!h || h.length !== 7) return `rgba(255,255,51,${a})`; const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 function createBoard(host, cfg = {}) {
   host.innerHTML = '';
   host.classList.add('bhost');
@@ -1177,15 +1205,17 @@ function createBoard(host, cfg = {}) {
 
   function drawSquares() {
     let s = '';
-    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const LT = skinLight(), DK = skinDark();
+    if (SKIN && SKIN.board) s += `<image href="${SKIN.board}" width="800" height="800" preserveAspectRatio="none"/>`;
+    else for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
       const light = (r + f) % 2 === 1;
-      s += `<rect x="${f * 100}" y="${(7 - r) * 100}" width="100" height="100" fill="${light ? '#ebecd0' : '#739552'}"/>`;
+      s += `<rect x="${f * 100}" y="${(7 - r) * 100}" width="100" height="100" fill="${light ? LT : DK}"/>`;
     }
     for (let i = 0; i < 8; i++) {
       const file = st.flipped ? FILES[7 - i] : FILES[i];
       const rank = st.flipped ? i + 1 : 8 - i;
-      s += `<text class="coord" x="${i * 100 + 94}" y="792" text-anchor="end" fill="${i % 2 ? '#739552' : '#ebecd0'}">${file}</text>`;
-      s += `<text class="coord" x="5" y="${i * 100 + 21}" fill="${i % 2 ? '#ebecd0' : '#739552'}">${rank}</text>`;
+      s += `<text class="coord" x="${i * 100 + 94}" y="792" text-anchor="end" fill="${i % 2 ? DK : LT}">${file}</text>`;
+      s += `<text class="coord" x="5" y="${i * 100 + 21}" fill="${i % 2 ? LT : DK}">${rank}</text>`;
     }
     L.sq.innerHTML = s;
   }
@@ -1265,10 +1295,10 @@ function createBoard(host, cfg = {}) {
     let s = '';
     const fill = (sq, color) => { const [x, y] = sqXY(sq); s += `<rect x="${x}" y="${y}" width="100" height="100" fill="${color}"/>`; };
     if (o.lastMove) {
-      const c = o.lastColor || 'rgba(255,255,51,.5)';
+      const c = o.lastColor || skinHl(.5);
       fill(o.lastMove.slice(0, 2), c); fill(o.lastMove.slice(2, 4), c);
     }
-    if (st.sel) fill(st.sel, 'rgba(255,255,51,.55)');
+    if (st.sel) fill(st.sel, skinHl(.55));
     if (o.check) { const [x, y] = sqXY(o.check); s += `<rect x="${x}" y="${y}" width="100" height="100" fill="url(#${uid}ck)"/>`; }
     if (o.hint) {
       const [fx, fy] = sqXY(o.hint.slice(0, 2)), [tx, ty] = sqXY(o.hint.slice(2, 4));
@@ -1299,8 +1329,10 @@ function createBoard(host, cfg = {}) {
 
   const pieceTf = (sq) => { const [x, y] = sqXY(sq); return `translate(${x}px,${y}px) scale(2.5)`; };
   function newPiece(id, sq) {
-    const el = document.createElementNS(SVGNS, 'use');
-    el.setAttribute('href', '#pc-' + id);
+    const img = SKIN && SKIN.pieces && SKIN.pieces[id];
+    const el = document.createElementNS(SVGNS, img ? 'image' : 'use');
+    if (img) { el.setAttribute('width', 40); el.setAttribute('height', 40); }
+    el.setAttribute('href', img || '#pc-' + id);
     el.setAttribute('class', 'pc');
     el.style.transform = pieceTf(sq);
     el.dataset.id = id;
@@ -1530,7 +1562,10 @@ function createBoard(host, cfg = {}) {
     });
   }
 
-  return { set, svg, state: st, promo, redraw: () => { clearSel(); st.noAnim = true; if (st.o) drawPieces(true); render(); } };
+  const api = { set, svg, state: st, promo, redraw: () => { clearSel(); st.noAnim = true; if (st.o) drawPieces(true); render(); } };
+  api.reskin = () => { drawSquares(); st.cache = {}; if (st.o) { st.noAnim = true; drawPieces(true); render(); } };
+  BOARDS.add(api);
+  return api;
 }
 
 // ------------------------------------------------------------- routing
@@ -2012,7 +2047,7 @@ const scr = (() => {
 scr.init();
 
 // ------------------------------------------------------------- downloads
-const EXT_FILES = ['manifest.json', 'background.js', 'offscreen.html', 'offscreen.js', 'content.js', 'content.css', 'popup.html', 'popup.js',
+const EXT_FILES = ['manifest.json', 'background.js', 'offscreen.html', 'offscreen.js', 'content.js', 'lib/theme.js', 'site-sync.js', 'content.css', 'popup.html', 'popup.js',
   'puzzles.html', 'puzzles.js', 'puzzles.css', 'stats.html', 'stats.js', 'stats.css', 'scan.js', 'scan.css', 'ai.html', 'ai.js', 'ai.css',
   'icons/icon16.png', 'icons/icon48.png', 'icons/icon128.png',
   'lib/chess.js', 'lib/openings.js', 'lib/explain.js', 'lib/pieces.js', 'lib/vision.js', 'lib/CHESSJS-LICENSE.txt', 'lib/OPENINGS-LICENSE.txt', 'lib/PIECES-LICENSE.txt',
@@ -2077,7 +2112,7 @@ async function buildAndSave(kind) {
       (m) => { bar.style.width = (50 + m.percent / 2) + '%'; });
     bar.style.width = '100%';
     msg.textContent = 'Confirm the download to save the file.';
-    await api.save({ filename: kind === 'full' ? 'stockfish-arrow-v7.1.zip' : 'stockfish-arrow-v7.1-lite.zip', data: blob });
+    await api.save({ filename: kind === 'full' ? 'stockfish-arrow-v7.2.zip' : 'stockfish-arrow-v7.2-lite.zip', data: blob });
     msg.textContent = 'Saved. Now follow the steps below.';
   } catch (e) {
     const code = e && e.code;

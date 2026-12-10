@@ -6,7 +6,7 @@
 }
 html.light-mode { --bg: #f1f1f1; --side: #fff; --side-2: #f7f6f5; --line: rgba(0,0,0,.1); --text: rgba(0,0,0,.72); --bold: #312e2b; --subtle: rgba(0,0,0,.5); --chip: rgba(0,0,0,.06); }
 * { box-sizing: border-box; margin: 0; }
-body { min-height: 100vh; background: var(--bg); color: var(--text); font: 400 14px/1.43 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+body { min-height: 100vh; background: var(--cc-page-bg, var(--bg)); color: var(--text); font: 400 14px/1.43 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 a { color: inherit; }
 .top { display: flex; align-items: center; gap: 28px; height: 56px; padding: 0 20px; background: var(--side-2); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }

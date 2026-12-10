@@ -2,7 +2,9 @@
 (() => {
   'use strict';
   const Chess = globalThis.SFA_Chess;
-  const PIECES = globalThis.SFA_PIECES;
+  const SKIN = globalThis.SFA_SKIN;
+  const PIECE = (code) => (SKIN ? SKIN.piece(code) : globalThis.SFA_PIECES[code]);
+  const sfx = (m) => { if (!SKIN || !m) return; SKIN.play(m.san.includes('#') || m.san.includes('+') ? 'check' : m.flags.includes('k') || m.flags.includes('q') ? 'castle' : m.promotion ? 'promote' : m.captured ? 'capture' : 'move'); };
   const FILES = 'abcdefgh';
   const $ = (id) => document.getElementById(id);
   const boardEl = $('board'), arrowsEl = $('arrows');
@@ -88,7 +90,7 @@
       const sq = FILES[f] + (8 - r);
       const [x, y] = sqXY(sq);
       const glow = hinted && state === 'play' && puzzle && sq === puzzle.pv[0].slice(0, 2);
-      h += `<div class="pc${glow ? ' glow' : ''}" data-sq="${sq}" style="left:${x * 12.5}%;top:${y * 12.5}%;background-image:url(${PIECES[p.color + p.type]})"></div>`;
+      h += `<div class="pc${glow ? ' glow' : ''}" data-sq="${sq}" style="left:${x * 12.5}%;top:${y * 12.5}%;background-image:url(${PIECE(p.color + p.type)})"></div>`;
     }
     boardEl.innerHTML = h;
   }
@@ -163,6 +165,8 @@
     const uci = m.from + m.to + (m.promotion || '');
     if (uci === want || (uci.slice(0, 4) === want.slice(0, 4) && !want[4])) {
       state = 'right';
+      sfx(m);
+      setTimeout(() => SKIN && SKIN.play('correct'), 180);
       puzzle.solved = (puzzle.solved || 0) + 1;
       puzzle.tries = (puzzle.tries || 0) + 1;
       saveAll();
@@ -178,12 +182,15 @@
         }
         const u = puzzle.pv[k++];
         try { lastMove = game.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); } catch (_) { return; }
+        sfx(lastMove);
         draw();
         open.t = setTimeout(step, 800);
       };
       open.t = setTimeout(step, 900);
     } else {
       state = 'wrong';
+      sfx(m);
+      setTimeout(() => SKIN && SKIN.play('wrong'), 180);
       onWrong();
       puzzle.tries = (puzzle.tries || 0) + 1;
       saveAll();
@@ -283,6 +290,9 @@
     document.documentElement.classList.toggle('light-mode', l.ccTheme === 'light');
     document.documentElement.classList.toggle('dark-mode', l.ccTheme !== 'light');
   });
+
+  // your Chess.com board, pieces and sounds (synced by the panel on chess.com)
+  if (SKIN) SKIN.onChange(() => { try { draw(); } catch (_) {} });
 
   if (GAME) {
     $('fGame').hidden = false;

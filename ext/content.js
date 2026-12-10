@@ -742,7 +742,64 @@
     };
     sendTheme();
     new MutationObserver(sendTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+    // Theme sync: Chess.com puts your whole Board & Pieces setup in --theme-* variables
+    // (board image, piece set, square colours, highlight, background, sound set). Read them and
+    // save them, so the panel, puzzles, stats and popup use exactly your Chess.com theme.
+    let themeFp = '';
+    const readTheme = () => {
+      const cs = getComputedStyle(document.documentElement);
+      const v = (n) => cs.getPropertyValue(n).trim();
+      const url = (s) => { const m = /url\((['"]?)(.*?)\1\)/.exec(s || ''); return m && /^https?:/.test(m[2]) ? m[2] : ''; };
+      const wp = url(v('--theme-piece-set-wp'));
+      if (!wp) return;
+      const pieces = {};
+      for (const c of 'wb') for (const p of 'pnbrqk') pieces[c + p] = url(v(`--theme-piece-set-${c}${p}`));
+      const snd = (n) => url(v(`--theme-sound-set-mp3-${n}`));
+      const t = {
+        sync: true,
+        fp: v('--theme-fingerprint') || wp + v('--theme-board-style-image'),
+        board: url(v('--theme-board-style-image')),
+        preview: url(v('--theme-board-style-preview-image')),
+        light: v('--theme-board-style-coordinate-color-light'),
+        dark: v('--theme-board-style-coordinate-color-dark'),
+        hl: v('--theme-board-style-highlight-color'),
+        bg: v('--theme-background-color'),
+        bgImg: url(v('--theme-background-image')),
+        pieces,
+        sounds: {
+          move: snd('move-self'), opp: snd('move-opponent'), capture: snd('capture'), check: snd('move-check'),
+          castle: snd('castle'), promote: snd('promote'), end: snd('game-end'), correct: snd('puzzle-correct'),
+          wrong: snd('puzzle-wrong'), illegal: snd('illegal'), notify: snd('notify'), achievement: snd('achievement'),
+        },
+        at: Date.now(),
+      };
+      const fp = t.fp + '|' + t.light + t.dark + t.bg;
+      if (fp === themeFp) return;
+      themeFp = fp;
+      chrome.storage.local.get({ sfaTheme: null }, (l) => {
+        if (l.sfaTheme && l.sfaTheme.sync === false) t.sync = false; // you turned sync off in the popup
+        chrome.storage.local.set({ sfaTheme: t });
+      });
+      applyDockTheme(t);
+    };
+    // changing Board & Pieces on Chess.com swaps a stylesheet, so watch <head> and check now and then
+    readTheme();
+    setTimeout(readTheme, 1500);
+    new MutationObserver(() => { clearTimeout(readTheme.t); readTheme.t = setTimeout(readTheme, 300); })
+      .observe(document.head || document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+    setInterval(readTheme, 5000);
   }
+  // The panel uses your board's highlight colour and square colours for its own accents.
+  function applyDockTheme(t) {
+    if (!t || t.sync === false) return;
+    const s = document.documentElement.style;
+    if (t.light) s.setProperty('--sfa-sq-l', t.light);
+    if (t.dark) s.setProperty('--sfa-sq-d', t.dark);
+    if (t.hl) s.setProperty('--sfa-sq-hl', t.hl);
+    if (t.board) s.setProperty('--sfa-board-img', `url("${t.board}")`);
+  }
+  if (SITE !== 'chesscom') chrome.storage.local.get({ sfaTheme: null }, (l) => applyDockTheme(l.sfaTheme));
 
   // Where the panel sits: wherever you dragged it, otherwise left of the board, otherwise right of
   // it, otherwise the bottom-right corner.

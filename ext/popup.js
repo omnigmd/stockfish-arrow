@@ -1,4 +1,4 @@
-// Stockfish Arrow v7 — popup (styled like Chess.com's settings, follows your Chess.com theme)
+// Stockfish Arrow v7.2 — popup (styled like Chess.com's settings, follows your Chess.com theme)
 const DEFAULTS = {
   enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true,
   hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
@@ -17,7 +17,35 @@ function applyTheme(t) {
 chrome.storage.local.get({ ccTheme: 'dark' }, (l) => applyTheme(l.ccTheme));
 chrome.storage.onChanged.addListener((c, area) => {
   if (area === 'local' && c.ccTheme) applyTheme(c.ccTheme.newValue);
+  if (area === 'local' && c.sfaTheme) showSync(c.sfaTheme.newValue);
 });
+
+// Your Chess.com Board & Pieces theme, read by the panel on chess.com
+function showSync(t) {
+  $('ccSync').checked = !t || t.sync !== false;
+  const prev = $('ccPrev');
+  if (!t || !t.pieces || !t.pieces.wp) {
+    prev.style.background = '#ebecd0';
+    prev.innerHTML = '';
+    return;
+  }
+  prev.style.background = t.board ? `url("${t.board}") 0 0 / 400% 400% no-repeat` : t.light;
+  const P = (c) => `<img src="${t.pieces[c]}" alt="">`;
+  prev.innerHTML = P('wk').replace('<img', '<img style="left:0;top:50%"') + P('bq').replace('<img', '<img style="left:50%;top:0"');
+  $('ccThemeName').textContent = t.sync === false ? 'Synced theme (off)' : 'Synced from Chess.com';
+  const ago = t.at ? Math.max(0, Math.round((Date.now() - t.at) / 60000)) : null;
+  $('ccThemeSub').textContent = 'Board, pieces, colours and sounds' + (ago == null ? '' : ago < 1 ? ' · just now' : ` · ${ago} min ago`);
+}
+chrome.storage.local.get({ sfaTheme: null }, (l) => showSync(l.sfaTheme));
+setTimeout(() => {
+  $('ccSync').addEventListener('change', (e) => {
+    chrome.storage.local.get({ sfaTheme: null }, (l) => {
+      const t = l.sfaTheme || {};
+      t.sync = e.target.checked;
+      chrome.storage.local.set({ sfaTheme: t });
+    });
+  });
+}, 0);
 
 // Keep the depth list valid even if an older version saved an odd depth.
 function setDepth(d) {

@@ -2,6 +2,8 @@
 (() => {
   'use strict';
   const PIECES = globalThis.SFA_PIECES || {};
+  const SKIN = globalThis.SFA_SKIN;
+  const PIECE = (code) => (SKIN ? SKIN.piece(code) : PIECES[code] || '');
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const RC = { brilliant: '#26c2a3', great: '#749bbf', best: '#81b64c', excellent: '#96bc4b', good: '#96af8b', book: '#a88865', inaccuracy: '#f7c631', mistake: '#ffa459', miss: '#ff7769', blunder: '#fa412d' };
@@ -108,13 +110,15 @@
       for (const ch of rows[r] || '') {
         if (/\d/.test(ch)) { f += +ch; continue; }
         const c = ch === ch.toUpperCase() ? 'w' : 'b';
-        h += `<image href="${PIECES[c + ch.toLowerCase()] || ''}" x="${f * 10}" y="${r * 10}" width="10" height="10"/>`;
+        h += `<image href="${PIECE(c + ch.toLowerCase())}" x="${f * 10}" y="${r * 10}" width="10" height="10"/>`;
         f++;
       }
     }
     let sq = '';
     for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if ((r + f) % 2) sq += `<rect x="${f * 10}" y="${r * 10}" width="10" height="10"/>`;
-    return `<svg viewBox="0 0 80 80" class="mini"><rect width="80" height="80" fill="#ebecd0"/><g fill="#739552">${sq}</g>${h}</svg>`;
+    const col = SKIN ? SKIN.colors() : { light: '#ebecd0', dark: '#739552' }, bimg = SKIN ? SKIN.board() : '';
+    const base = bimg ? `<image href="${esc(bimg)}" width="80" height="80" preserveAspectRatio="none"/>` : `<rect width="80" height="80" fill="${esc(col.light)}"/><g fill="${esc(col.dark)}">${sq}</g>`;
+    return `<svg viewBox="0 0 80 80" class="mini">${base}${h}</svg>`;
   }
   function renderRep() {
     const ents = Object.entries(rep).filter(([, e]) => e && e.m && e.m.length && (repSide === 'all' || e.c === repSide));
@@ -142,6 +146,8 @@
   }
   seg('range', (v) => { range = +v; render(); });
   seg('repSide', (v) => { repSide = v; renderRep(); });
+  // redraw the mini boards when your Chess.com board or pieces change
+  if (SKIN) SKIN.onChange(() => { try { if (rep) renderRep(); } catch (_) {} });
   $('clear').addEventListener('click', () => { if (confirm('Clear your reviewed-game history? Puzzles and your repertoire are kept.')) chrome.storage.local.set({ sfaGames: [] }); });
   function showTab() {
     const t = location.hash === '#repertoire' ? 'repertoire' : 'overview';

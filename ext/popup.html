@@ -119,6 +119,12 @@
   .swatches button { width: 20px; height: 20px; border-radius: 50%; border: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
   .swatches button.on { box-shadow: 0 0 0 2px var(--color-bg-secondary, #262522), 0 0 0 4px var(--color-text-bolder, #fff); }
   .swatches .sw-auto { width: auto; padding: 0 8px; border-radius: 10px; font: 600 11px/20px inherit; color: var(--color-text-bolder, #fff); background: var(--color-bg-subtle, rgba(255,255,255,.1)); }
+.cc-theme { gap: 12px; align-items: center; }
+.cc-prev { flex: none; width: 64px; height: 64px; border-radius: 4px; overflow: hidden; position: relative; background: #ebecd0; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.cc-prev > img { position: absolute; width: 50%; height: 50%; }
+.cc-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cc-info b { font-size: 13px; color: var(--bold, #fff); }
+.cc-info small { font-size: 11.5px; opacity: .7; line-height: 1.35; }
 </style>
 </head>
 <body>
@@ -230,6 +236,14 @@
   <div class="sec">
     <div class="sec-title">Board Effects</div>
     <div class="row">
+      <label class="name" for="ccSync">Use my Chess.com theme</label>
+      <div class="switch"><input type="checkbox" id="ccSync"><label for="ccSync"><span></span></label></div>
+    </div>
+    <div class="row cc-theme" id="ccThemeRow">
+      <div class="cc-prev" id="ccPrev"></div>
+      <div class="cc-info"><b id="ccThemeName">Not synced yet</b><small id="ccThemeSub">Open any Chess.com page once and your board, pieces and sounds come across.</small></div>
+    </div>
+    <div class="row">
       <label class="name" for="arrowTheme">Arrow Style</label>
       <div class="select"><select id="arrowTheme">
         <option value="neon">Neon</option>
@@ -284,6 +298,7 @@
 
   <div class="foot">Press <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> on the board to turn analysis on or off, and <kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> to show the move in hint mode. Drag the panel by its header; double-click it to snap back.</div>
 </div>
+<script src="lib/pieces.js"></script>
 <script src="popup.js"></script>
 </body>
 </html>
