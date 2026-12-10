@@ -91,6 +91,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  // opening explorer: win/draw/loss stats for this position from Lichess's public database
+  if (msg.type === 'explorer') {
+    const db = msg.db === 'masters' ? 'masters' : 'lichess';
+    const params = new URLSearchParams({ fen: msg.fen, moves: '14', topGames: db === 'masters' ? '4' : '0' });
+    if (db === 'lichess') { params.set('speeds', 'blitz,rapid,classical'); params.set('ratings', '1600,1800,2000,2200,2500'); }
+    fetch(`https://explorer.lichess.ovh/${db}?${params}`)
+      .then((r) => (r.ok ? r.json() : null)).then((j) => sendResponse({ ok: !!j, data: j })).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
   // From a content script: stop thinking
   if (msg.type === 'stop') {
     chrome.runtime.sendMessage({ target: 'offscreen', type: 'stop' }).catch(() => {});

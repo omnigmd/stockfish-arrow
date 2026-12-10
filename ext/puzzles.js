@@ -36,6 +36,15 @@
     streak.total++;
     if (clean) { streak.cur++; streak.best = Math.max(streak.best, streak.cur); }
     chrome.storage.local.set({ sfaStreak: streak });
+    // also log it to the activity calendar the Stats page draws as a heatmap
+    chrome.storage.local.get({ sfaActivity: {} }, (l) => {
+      const act = l.sfaActivity || {};
+      act[today] = act[today] || {};
+      act[today].puzzles = (act[today].puzzles || 0) + 1;
+      const cutoff = dayStr(new Date(Date.now() - 370 * 864e5));
+      for (const k in act) if (k < cutoff) delete act[k];
+      chrome.storage.local.set({ sfaActivity: act });
+    });
     renderStreak(clean);
     setTimeout(renderList, 0);
   }

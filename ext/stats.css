@@ -30,9 +30,9 @@ h2 { font-size: 16px; font-weight: 800; color: var(--bold); }
 .seg button:hover { color: var(--bold); }
 .seg button.on { background: var(--green); color: #fff; box-shadow: 0 2px 0 var(--green-d); }
 
-.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 14px; }
+.cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 14px; }
 .card { position: relative; overflow: hidden; background: var(--side); border-radius: 12px; padding: 16px 18px 18px; box-shadow: 0 4px 0 rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.04); animation: in .4s ease-out both; }
-.card:nth-child(2) { animation-delay: .05s; } .card:nth-child(3) { animation-delay: .1s; } .card:nth-child(4) { animation-delay: .15s; }
+.card:nth-child(2) { animation-delay: .05s; } .card:nth-child(3) { animation-delay: .1s; } .card:nth-child(4) { animation-delay: .15s; } .card:nth-child(5) { animation-delay: .2s; }
 .card-top { display: flex; align-items: center; gap: 8px; }
 .card-ic { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--chip); font-size: 16px; }
 .card-l { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; color: var(--subtle); }
@@ -93,6 +93,16 @@ h2 { font-size: 16px; font-weight: 800; color: var(--bold); }
 .gm-acc small { color: var(--subtle); font-size: 11.5px; }
 .empty { padding: 26px 12px; text-align: center; color: var(--subtle); font-weight: 600; border: 2px dashed var(--line); border-radius: 10px; }
 
+.heat { overflow-x: auto; padding-bottom: 2px; }
+.hmsvg { height: 124px; display: block; }
+.hmsvg rect { stroke: var(--line); stroke-width: 1; }
+.hm-lv0 { fill: var(--chip); }
+.hm-lv1 { fill: color-mix(in srgb, var(--green) 30%, var(--chip)); }
+.hm-lv2 { fill: color-mix(in srgb, var(--green) 55%, var(--chip)); }
+.hm-lv3 { fill: color-mix(in srgb, var(--green) 78%, var(--chip)); }
+.hm-lv4 { fill: var(--green); filter: drop-shadow(0 0 5px rgba(129,182,76,.55)); }
+.hm-m { fill: var(--subtle); font-size: 10px; font-weight: 700; }
+
 .rep { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
 .re { display: flex; gap: 14px; background: var(--side); border-radius: 12px; padding: 14px; box-shadow: 0 4px 0 rgba(0,0,0,.18); animation: in .35s ease-out both; }
 .re-b { flex: none; width: 104px; }
@@ -104,4 +114,5 @@ h2 { font-size: 16px; font-weight: 800; color: var(--bold); }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 6px; background: var(--green); color: #fff; font-weight: 800; box-shadow: 0 2px 0 var(--green-d); }
 .chip button { width: 18px; height: 18px; border-radius: 4px; font-size: 10px; background: rgba(0,0,0,.2); }
 .chip button:hover { background: rgba(0,0,0,.4); }
+@media (max-width: 1000px) { .cards { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 900px) { .cards { grid-template-columns: 1fr 1fr; } .grid2 { grid-template-columns: 1fr; } }

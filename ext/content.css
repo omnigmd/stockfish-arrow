@@ -624,6 +624,33 @@ html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 
 #sfa-dock.sfa-view-coach .sfa-eco,
 #sfa-dock.sfa-view-coach .sfa-trainer,
 #sfa-dock.sfa-view-coach .sfa-extra { display: none !important; }
+
+/* Opening Explorer — win/draw/loss stats for the live position, Chess.com-style bars */
+#sfa-dock .sfa-explorer { display: none; }
+#sfa-dock.sfa-view-explorer .sfa-explorer { display: block; }
+#sfa-dock.sfa-view-explorer .sfa-rv,
+#sfa-dock.sfa-view-explorer .sfa-opts,
+#sfa-dock.sfa-view-explorer .sfa-lines,
+#sfa-dock.sfa-view-explorer .sfa-fb,
+#sfa-dock.sfa-view-explorer .sfa-eco,
+#sfa-dock.sfa-view-explorer .sfa-trainer,
+#sfa-dock.sfa-view-explorer .sfa-extra { display: none !important; }
+#sfa-dock .sfa-exp-db { display: flex; gap: 6px; padding: 10px 14px 0; }
+#sfa-dock .sfa-exp-db button { flex: 1; height: 32px; border: 0; border-radius: 6px; background: var(--color-bg-tertiary, rgba(0, 0, 0, 0.14)); color: var(--color-text-dim, rgba(255, 255, 255, 0.6)); font: 700 13px inherit; cursor: pointer; transition: background 0.15s, color 0.15s; }
+#sfa-dock .sfa-exp-db button:hover { color: var(--color-text-bolder, rgba(255, 255, 255, 0.85)); }
+#sfa-dock .sfa-exp-db button.sfa-on { background: var(--color-bg-success, #81b64c); color: #fff; }
+#sfa-dock .sfa-exp-body { padding: 10px 14px 14px; max-height: min(420px, calc(100vh - 280px)); overflow: auto; }
+#sfa-dock .sfa-exp-h { display: grid; grid-template-columns: 56px 1fr 90px 56px; gap: 8px; padding: 0 8px 6px; font: 700 11px inherit; color: var(--color-text-dim, rgba(255, 255, 255, 0.45)); text-transform: uppercase; letter-spacing: 0.02em; }
+#sfa-dock .sfa-exp-row { display: grid; grid-template-columns: 56px 1fr 90px 56px; gap: 8px; align-items: center; padding: 7px 8px; border-radius: 6px; cursor: pointer; transition: background 0.12s; }
+#sfa-dock .sfa-exp-row:hover { background: var(--color-bg-secondary, rgba(0, 0, 0, 0.18)); }
+#sfa-dock .sfa-exp-row.sfa-exp-on { background: rgba(74, 144, 217, 0.22); }
+#sfa-dock .sfa-exp-san { font: 800 14px inherit; color: var(--color-text-boldest, #fff); }
+#sfa-dock .sfa-exp-bar { display: flex; height: 16px; border-radius: 3px; overflow: hidden; background: #000; }
+#sfa-dock .sfa-exp-bar i { display: block; height: 100%; }
+#sfa-dock .sfa-exp-pct { font: 700 11px inherit; color: var(--color-text-dim, rgba(255, 255, 255, 0.55)); text-align: right; white-space: nowrap; }
+#sfa-dock .sfa-exp-n { font: 700 12px inherit; color: var(--color-text-dim, rgba(255, 255, 255, 0.55)); text-align: right; }
+#sfa-dock .sfa-exp-games { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--color-border, rgba(255, 255, 255, 0.08)); font-size: 12px; color: var(--color-text-dim, rgba(255, 255, 255, 0.55)); display: flex; flex-direction: column; gap: 4px; }
+#sfa-dock .sfa-exp-empty { padding: 20px 8px; text-align: center; font-size: 13px; color: var(--color-text-dim, rgba(255, 255, 255, 0.5)); }
 #sfa-dock.sfa-view-review .sfa-opts,
 #sfa-dock.sfa-view-review .sfa-lines,
 #sfa-dock.sfa-view-review .sfa-fb,

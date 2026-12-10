@@ -10,16 +10,17 @@
   const RL = { brilliant: 'Brilliant', great: 'Great', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder' };
   const ORDER = Object.keys(RC);
 
-  let games = [], puzzles = [], streak = {}, rep = {}, range = 30, repSide = 'all';
+  let games = [], puzzles = [], streak = {}, rep = {}, activity = {}, range = 30, repSide = 'all';
 
   function load() {
-    chrome.storage.local.get({ sfaGames: [], sfaPuzzles: [], sfaStreak: {}, sfaRep: {}, ccTheme: 'dark' }, (l) => {
-      games = l.sfaGames || []; puzzles = l.sfaPuzzles || []; streak = l.sfaStreak || {}; rep = l.sfaRep || {};
+    chrome.storage.local.get({ sfaGames: [], sfaPuzzles: [], sfaStreak: {}, sfaRep: {}, sfaActivity: {}, ccTheme: 'dark' }, (l) => {
+      games = l.sfaGames || []; puzzles = l.sfaPuzzles || []; streak = l.sfaStreak || {}; rep = l.sfaRep || {}; activity = l.sfaActivity || {};
       document.documentElement.classList.toggle('light-mode', l.ccTheme === 'light');
       render();
     });
   }
-  chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && (c.sfaGames || c.sfaRep || c.sfaPuzzles || c.sfaStreak)) load(); });
+  chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && (c.sfaGames || c.sfaRep || c.sfaPuzzles || c.sfaStreak || c.sfaActivity)) load(); });
+  const dayStr = (d) => d.toISOString().slice(0, 10);
 
   const mine = (g) => (g.acc ? g.acc[g.side] : null);
   const theirs = (g) => (g.acc ? g.acc[g.side === 'w' ? 'b' : 'w'] : null);
@@ -44,11 +45,15 @@
     const delta = recent != null && older != null && half >= 2 ? recent - older : null;
     const solved = puzzles.filter((p) => p.solved).length;
     const wins = list.filter((g) => outcome(g) === 'w').length, losses = list.filter((g) => outcome(g) === 'l').length, draws = list.filter((g) => outcome(g) === 'd').length;
+    const today = dayStr(new Date()), y = dayStr(new Date(Date.now() - 864e5));
+    const dayLive = streak.lastDay === today || streak.lastDay === y ? (streak.day || 0) : 0;
     $('cards').innerHTML =
       card('🎯', 'Average accuracy', f1(a), delta == null ? 'Review more games to see a trend' : `${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)} vs before`, delta == null ? '' : delta >= 0 ? 'up' : 'down', ring(a)) +
       card('🏆', 'Best game', f1(best), best == null ? 'No games yet' : 'Highest accuracy', '') +
       card('♟', 'Games reviewed', String(list.length), list.length ? `${wins}W · ${draws}D · ${losses}L` : 'Open a game and press Review', '') +
+      card('📅', 'Day streak', String(dayLive), dayLive ? `Solve a puzzle or review a game today to keep it` : `Solve a puzzle or review a game to start one`, dayLive > 0 ? 'hot' : '') +
       card('🔥', 'Puzzle streak', String(streak.cur || 0), `Best ${streak.best || 0} · ${solved}/${puzzles.length} solved`, (streak.cur || 0) > 0 ? 'hot' : '');
+    $('heat').innerHTML = heatmap();
     // ---- trend
     $('trend').innerHTML = trend(list.slice().reverse());
     // ---- move quality
@@ -79,6 +84,46 @@
     renderRep();
   }
   const empty = (t) => `<div class="empty">${esc(t)}</div>`;
+  // GitHub-style activity calendar: one column per week, one cell per day, shaded by how much
+  // you did that day (puzzles solved + games reviewed) — counts every kind of practice, not just puzzles.
+  function heatmap() {
+    const WEEKS = 18, CELL = 13, GAP = 3;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const endDow = today.getDay(); // 0 = Sunday
+    const start = new Date(today.getTime() - (WEEKS * 7 - 1 + endDow) * 864e5);
+    const cells = [];
+    let max = 1;
+    for (let i = 0; i < WEEKS * 7 + endDow + 1; i++) {
+      const d = new Date(start.getTime() + i * 864e5);
+      if (d > today) break;
+      const k = dayStr(d);
+      const a = activity[k] || {};
+      const n = (a.puzzles || 0) + (a.reviews || 0);
+      max = Math.max(max, n);
+      cells.push({ d, k, n });
+    }
+    const W = (WEEKS + 1) * (CELL + GAP), H = 7 * (CELL + GAP);
+    const level = (n) => (n === 0 ? 0 : n >= max * 0.75 ? 4 : n >= max * 0.5 ? 3 : n >= max * 0.25 ? 2 : 1);
+    let rects = '';
+    for (const c of cells) {
+      const dow = c.d.getDay();
+      const week = Math.floor((c.d - start) / 864e5 / 7);
+      const x = week * (CELL + GAP), yy = dow * (CELL + GAP);
+      const lv = level(c.n);
+      const title = `${c.n} ${c.n === 1 ? 'activity' : 'activities'} on ${c.d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+      rects += `<rect x="${x}" y="${yy}" width="${CELL}" height="${CELL}" rx="3" class="hm-lv${lv}"><title>${esc(title)}</title></rect>`;
+    }
+    let months = '', lastMonth = -1;
+    for (const c of cells) {
+      if (c.d.getDay() !== 0) continue;
+      const m = c.d.getMonth();
+      if (m === lastMonth) continue;
+      lastMonth = m;
+      const week = Math.floor((c.d - start) / 864e5 / 7);
+      months += `<text x="${week * (CELL + GAP)}" y="-5" class="hm-m">${c.d.toLocaleDateString(undefined, { month: 'short' })}</text>`;
+    }
+    return `<svg viewBox="-2 -14 ${W + 4} ${H + 16}" class="hmsvg">${months}${rects}</svg>`;
+  }
   function ring(p) {
     if (p == null) return '';
     const r = 26, c = 2 * Math.PI * r;

@@ -737,8 +737,12 @@
   dock.id = 'sfa-dock';
   dock.innerHTML = `
     <div class="sfa-hd"><span class="sfa-hd-ic">${ICON}</span><h1 class="sfa-hd-title">Stockfish Arrow</h1></div>
-    <div class="sfa-tabs"><button type="button" class="sfa-tab sfa-on" data-v="analysis">Analysis</button><button type="button" class="sfa-tab" data-v="review">Review</button><button type="button" class="sfa-tab" data-v="coach">Coach</button></div>
+    <div class="sfa-tabs"><button type="button" class="sfa-tab sfa-on" data-v="analysis">Analysis</button><button type="button" class="sfa-tab" data-v="review">Review</button><button type="button" class="sfa-tab" data-v="explorer">Explorer</button><button type="button" class="sfa-tab" data-v="coach">Coach</button></div>
     <div class="sfa-coach"></div>
+    <div class="sfa-explorer">
+      <div class="sfa-exp-db"><button type="button" class="sfa-on" data-db="masters">Masters</button><button type="button" data-db="lichess">Lichess</button></div>
+      <div class="sfa-exp-body"></div>
+    </div>
     <div class="sfa-opts">
       <div class="sfa-opts-left">
         <div class="sfa-switch"><input type="checkbox" id="sfa-sw" class="sfa-sw-cb"><label for="sfa-sw" class="sfa-sw-label"><span class="sfa-sw-btn"><svg viewBox="0 0 90 90" class="sfa-sw-glyph"><path class="sfa-sw-on" d="M37 64 19 46l6-6 12 12 28-28 6 6z"/><path class="sfa-sw-off" d="M28 22l17 17 17-17 6 6-17 17 17 17-6 6-17-17-17 17-6-6 17-17-17-17z"/></svg></span></label></div>
@@ -801,11 +805,28 @@
     if (!t) return;
     view = t.dataset.v;
     dock.classList.toggle('sfa-view-coach', view === 'coach');
+    dock.classList.toggle('sfa-view-explorer', view === 'explorer');
     if (view === 'coach') openCoach();
+    if (view === 'explorer') { explorerPreview = null; renderExplorer(true); }
     for (const b of dock.querySelectorAll('.sfa-tab')) b.classList.toggle('sfa-on', b.dataset.v === view);
     if (!dock.contains(rvBox)) dock.insertBefore(rvBox, pop);
     renderReview();
     renderDock();
+  });
+  $d('.sfa-exp-db').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-db]');
+    if (!b) return;
+    explorerDb = b.dataset.db;
+    chrome.storage.local.set({ sfaExplorerDb: explorerDb });
+    for (const x of dock.querySelectorAll('.sfa-exp-db button')) x.classList.toggle('sfa-on', x === b);
+    renderExplorer(true);
+  });
+  $d('.sfa-exp-body').addEventListener('click', (e) => {
+    const r = e.target.closest('.sfa-exp-row[data-uci]');
+    if (!r) return;
+    explorerPreview = explorerPreview === r.dataset.uci ? null : r.dataset.uci;
+    for (const x of dock.querySelectorAll('.sfa-exp-row')) x.classList.toggle('sfa-exp-on', x === r && explorerPreview);
+    render();
   });
   // explanation box: "Show move" (hint mode) and the line player controls
   $d('.sfa-fb').addEventListener('click', (e) => {
@@ -1563,7 +1584,59 @@
     return html;
   }
 
-  // ---------------------------------------------------------------- game review
+  // ---------------------------------------------------------------- opening explorer
+  // Win/draw/loss stats for the current position, straight from Lichess's public database —
+  // the same one chess.com and lichess.org show on their own explorer tabs.
+  let explorerDb = 'masters', explorerPreview = null, expLastFen = '';
+  const expCache = new Map();
+  const empty = (t) => `<div class="sfa-exp-empty">${esc(t)}</div>`;
+  chrome.storage.local.get({ sfaExplorerDb: 'masters' }, (l) => {
+    explorerDb = l.sfaExplorerDb === 'lichess' ? 'lichess' : 'masters';
+    for (const b of dock.querySelectorAll('.sfa-exp-db button')) b.classList.toggle('sfa-on', b.dataset.db === explorerDb);
+  });
+  function expKey(fen, db) { return db + '|' + fen.split(' ').slice(0, 4).join(' '); }
+  function renderExplorer(force) {
+    if (!pos) return;
+    const body = $d('.sfa-exp-body');
+    const key = expKey(pos.fen, explorerDb);
+    if (!force && key === expLastFen && body.innerHTML) return;
+    expLastFen = key;
+    const cached = expCache.get(key);
+    if (cached === undefined) {
+      body.innerHTML = skeleton(5);
+      expCache.set(key, null);
+      chrome.runtime.sendMessage({ type: 'explorer', fen: pos.fen, db: explorerDb }).then((r) => {
+        expCache.set(key, r && r.ok ? r.data : false);
+        if (view === 'explorer' && expKey(pos.fen, explorerDb) === key) renderExplorer(true);
+      }).catch(() => { expCache.set(key, false); if (view === 'explorer') renderExplorer(true); });
+      return;
+    }
+    if (cached === null) { body.innerHTML = skeleton(5); return; }
+    if (cached === false) { body.innerHTML = empty('Couldn’t reach the opening database. Try again in a moment.'); return; }
+    const total = (cached.white || 0) + (cached.draws || 0) + (cached.black || 0);
+    if (!cached.moves || !cached.moves.length || !total) { body.innerHTML = empty(explorerDb === 'masters' ? 'No master games have reached this exact position.' : 'No games in the database for this exact position.'); return; }
+    const rows = cached.moves.slice(0, 12).map((m) => {
+      const n = (m.white || 0) + (m.draws || 0) + (m.black || 0);
+      const wp = n ? (m.white / n) * 100 : 0, dp = n ? (m.draws / n) * 100 : 0, bp = n ? (m.black / n) * 100 : 0;
+      const uci = m.uci || (m.san ? sanToUci(m.san) : '');
+      return `<div class="sfa-exp-row${explorerPreview === uci ? ' sfa-exp-on' : ''}" data-uci="${esc(uci)}">` +
+        `<span class="sfa-exp-san">${esc(m.san)}</span>` +
+        `<div class="sfa-exp-bar"><i style="width:${wp.toFixed(1)}%;background:#e9e9e6"></i><i style="width:${dp.toFixed(1)}%;background:#8b8987"></i><i style="width:${bp.toFixed(1)}%;background:#514f4c"></i></div>` +
+        `<span class="sfa-exp-pct">${wp.toFixed(0)}/${dp.toFixed(0)}/${bp.toFixed(0)}</span>` +
+        `<span class="sfa-exp-n">${n.toLocaleString()}</span></div>`;
+    }).join('');
+    const top = (cached.topGames || []).slice(0, 3).map((g) => {
+      const w = g.white && g.white.name, b = g.black && g.black.name;
+      return w && b ? `<div class="sfa-exp-game">${esc(w)} (${g.white.rating || '?'}) – ${esc(b)} (${g.black.rating || '?'}) ${esc(g.winner === 'white' ? '1–0' : g.winner === 'black' ? '0–1' : '½–½')}${g.year ? `, ${g.year}` : ''}</div>` : '';
+    }).join('');
+    body.innerHTML = `<div class="sfa-exp-h"><span>Move</span><span>Games</span><span>W/D/B</span><span></span></div>${rows}` +
+      (top ? `<div class="sfa-exp-games">${top}</div>` : '');
+  }
+  // the explorer only gives SAN for some rows; turn it into a uci move using the live position
+  function sanToUci(san) {
+    try { const g = new Chess(pos.fen); const m = g.move(san); return m ? m.from + m.to + (m.promotion || '') : ''; } catch (_) { return ''; }
+  }
+
   let review = null;
   let view = 'analysis';
   async function startReview() {
@@ -1656,6 +1729,23 @@
     chrome.storage.local.get({ sfaGames: [] }, (l) => {
       const list = [g, ...l.sfaGames.filter((x) => x.id !== g.id)].slice(0, 500);
       chrome.storage.local.set({ sfaGames: list });
+    });
+    bumpDailyActivity('reviews');
+  }
+  // one shared day-streak + activity log, kept across Puzzles, Review and the Stats page, so
+  // reviewing a game keeps your streak alive exactly the same as solving a puzzle does
+  function bumpDailyActivity(kind) {
+    const dayStr = (d) => d.toISOString().slice(0, 10);
+    const today = dayStr(new Date()), y = dayStr(new Date(Date.now() - 864e5));
+    chrome.storage.local.get({ sfaStreak: { cur: 0, best: 0, day: 0, lastDay: '', total: 0 }, sfaActivity: {} }, (l) => {
+      const streak = l.sfaStreak, act = l.sfaActivity || {};
+      if (streak.lastDay !== today) { streak.day = streak.lastDay === y ? streak.day + 1 : 1; streak.lastDay = today; }
+      act[today] = act[today] || {};
+      act[today][kind] = (act[today][kind] || 0) + 1;
+      // keep roughly a year of history so the heatmap never grows unbounded
+      const cutoff = dayStr(new Date(Date.now() - 370 * 864e5));
+      for (const k in act) if (k < cutoff) delete act[k];
+      chrome.storage.local.set({ sfaStreak: streak, sfaActivity: act });
     });
   }
   // plain-English coach note for a reviewed move
@@ -1869,6 +1959,7 @@
     trackRepertoire();
     maybeTablebase();
     maybeThreat();
+    if (view === 'explorer') { explorerPreview = null; renderExplorer(); }
     const cls = expl && expl.uci === (lines[1] && lines[1].pv[0]) ? expl.cls : null;
     // a chime when Stockfish finds a brilliant or great move
     if ((cls === 'brilliant' || cls === 'great') && chimeKey !== pos.fen && !hintHidden()) { chimeKey = pos.fen; chime(cls); }
@@ -1909,6 +2000,7 @@
         rank: k,
       });
     }
+    if (view === 'explorer' && explorerPreview) list.push({ uci: explorerPreview, color: '#4a90d9', opacity: 0.85, width: 14, explorer: true });
     setArrows(list);
     renderHints(lines[1] && lines[1].pv[0], cls);
     const bm = lines[1] && lines[1].pv[0];
