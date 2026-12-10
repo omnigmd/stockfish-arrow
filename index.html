@@ -508,7 +508,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 <!-- ======================================================= ANALYZER -->
 <style>
 .az{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;padding:22px 0 50px;align-items:start}
-.az-left{display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;width:min(640px,calc(100vw - 40px))}
+.az-left{display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;width:min(680px,calc(100vh - 210px + 36px),calc(100vw - 40px));min-width:min(380px,calc(100vw - 40px));position:sticky;top:72px}
 .pbar{grid-column:2;display:flex;align-items:center;gap:10px;padding:6px 0}
 .pbar .av{width:34px;height:34px;border-radius:4px;display:grid;place-items:center;font-size:20px}
 .pbar .av.w{background:#fff;color:#312e2b}.pbar .av.b{background:#1e1d1b;color:#fff;box-shadow:inset 0 0 0 1px #4b4847}
@@ -533,36 +533,48 @@ textarea:focus{outline:2px solid var(--green);border-color:transparent}
 .hint{color:var(--dim);font-size:12px;font-weight:600}
 .err{color:#ff8a7a;font-size:13px;margin-top:8px;min-height:0}
 .acc{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.acc .ab{background:var(--bg);border-radius:8px;padding:10px 12px;text-align:center}
-.acc .ab .who{font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.acc .ab .pct{font-size:30px;font-weight:900;line-height:1.1;margin-top:2px;font-variant-numeric:tabular-nums}
-.acc .ab.w .pct{color:#fff}.acc .ab.b .pct{color:var(--muted)}
-.gtab{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
-.gtab td{padding:4px 0}.gtab td.n{width:44px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums}
-.gtab td.g{display:flex;align-items:center;gap:8px;justify-content:center;font-weight:700}
+.acc .ab{background:var(--bg);border-radius:8px;padding:10px 12px 12px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.acc .ab .who{font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.acc .ab .pct{font-size:26px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;border-radius:6px;padding:9px 0 8px;min-width:92px}
+.acc .ab.w .pct{background:#fff;color:#312e2b;box-shadow:0 3px 0 #c9c8c5}.acc .ab.b .pct{background:#1e1d1b;color:#fff;box-shadow:0 3px 0 #151412,inset 0 0 0 1px #4b4847}
+.acc .lab{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.6px;font-weight:800}
+.gtab{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px}
+.gtab td{padding:3px 0}.gtab tr.zero{opacity:.55}
+.gtab td.gl{font-weight:700;color:#e6e6e5}
+.gtab td.n{width:52px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums;color:var(--muted)}
+.gtab td.gic{width:34px;text-align:center}
+.gtab td.gic .sfa-gi{display:block;margin:0 auto}
+.gtab tr:hover td{background:rgba(255,255,255,.03)}
+.azop{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--muted);background:var(--bg);border-radius:6px;padding:8px 10px}
+.azop:empty{display:none}.azop b{color:#fff;margin-right:2px}
 .gi{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;color:#fff;font-size:10px;font-weight:900;flex:none;box-shadow:0 1px 0 rgba(0,0,0,.4)}
 .revprog{height:6px;border-radius:3px;background:var(--raise);overflow:hidden;margin-top:8px}
 .revprog i{display:block;height:100%;width:0;background:var(--green);transition:width .25s}
 .graph{width:100%;height:84px;display:block;border-radius:6px;cursor:pointer;background:#403d39}
 .lines .ln{display:flex;gap:9px;padding:7px 0;border-top:1px solid var(--line);align-items:flex-start;font-size:13px}
 .lines .ln:first-child{border-top:0}
+.lines .ln[data-k]{cursor:default;border-radius:4px;transition:background .12s}
+.lines .ln.hov{background:rgba(255,255,255,.05)}
 .lines .sw{width:4px;align-self:stretch;border-radius:2px;flex:none}
 .chip{flex:none;min-width:54px;text-align:center;border-radius:3px;padding:1px 6px;font-weight:800;font-variant-numeric:tabular-nums}
 .pv{color:var(--muted);word-break:break-word}.pv .mn{color:var(--faint);margin-right:2px}.pv b{color:#fff}
-.verdict{display:flex;gap:10px;align-items:center;background:var(--bg);border-radius:8px;padding:9px 12px;font-size:14px;margin-bottom:10px}
+.verdict{display:flex;gap:11px;align-items:center;background:var(--bg);border-radius:8px;padding:10px 12px;font-size:15px;margin-bottom:10px;border-left:4px solid var(--gc,var(--faint))}
+.verdict .vt{min-width:0;line-height:1.3}.verdict .v1{font-weight:700}.verdict .v1 b{color:#fff;font-weight:800}
+.verdict .v2{font-size:13px;color:var(--dim);margin-top:2px}.verdict .v2 .bestmv{color:var(--green-h)}
 .moves{max-height:300px;overflow:auto;background:var(--bg);border-radius:6px}
 .mrow{display:grid;grid-template-columns:42px 1fr 1fr;align-items:center;font-size:14px}
 .mrow:nth-child(odd){background:#2b2926}
 .mrow .no{color:var(--faint);text-align:center;font-weight:700}
 .mv{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:4px;cursor:pointer;color:#e6e6e5;font-weight:700;margin:2px}
 .mv:hover{background:var(--raise)}.mv.cur{background:var(--raise2);color:#fff;box-shadow:inset 0 -2px 0 var(--green)}
-.mv .gi{width:16px;height:16px;font-size:8px}
+.mv .sfa-gi{margin-left:-2px}
+.mv.g-brilliant .san{color:#1baca6}.mv.g-great .san{color:#749bbf}.mv.g-inaccuracy .san{color:#f7c045}.mv.g-mistake .san{color:#ffa459}.mv.g-miss .san{color:#ff7769}.mv.g-blunder .san{color:#fa412d}
 .empty{color:var(--dim);font-size:14px;padding:6px 0}
 .opts{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .opts input{accent-color:var(--green);width:16px;height:16px}
 .opts select{background:var(--raise);border:0;border-radius:5px;color:#fff;font:inherit;font-weight:700;padding:4px 6px}
-@media (max-width:1040px){.az{grid-template-columns:1fr}.az-left{margin:0 auto}}
+@media (max-width:1040px){.az{grid-template-columns:1fr}.az-left{margin:0 auto;position:static}}
 </style>
 <main id="v-review" class="view"><div class="wrap">
   <div class="az">
@@ -604,9 +616,10 @@ textarea:focus{outline:2px solid var(--green);border-color:transparent}
         <div class="lbl"><span>Accuracy</span><span id="revState" class="hint"></span></div>
         <div class="revprog" id="revProg"><i></i></div>
         <div class="acc" style="margin-top:10px">
-          <div class="ab w"><div class="who" id="accWn">White</div><div class="pct" id="accW">–</div></div>
-          <div class="ab b"><div class="who" id="accBn">Black</div><div class="pct" id="accB">–</div></div>
+          <div class="ab w"><div class="who" id="accWn">White</div><div class="pct" id="accW">–</div><div class="lab">Accuracy</div></div>
+          <div class="ab b"><div class="who" id="accBn">Black</div><div class="pct" id="accB">–</div><div class="lab">Accuracy</div></div>
         </div>
+        <div class="azop" id="azOpening"></div>
         <table class="gtab" id="gradeTab"></table>
         <div style="margin-top:12px"><svg class="graph" id="graph" viewBox="0 0 600 84" preserveAspectRatio="none"></svg></div>
       </div>
@@ -641,12 +654,25 @@ textarea:focus{outline:2px solid var(--green);border-color:transparent}
 .evalbar.flip .fill{bottom:auto;top:0}
 .evalbar .etext{position:absolute;left:0;right:0;text-align:center;font:900 10px/1 -apple-system,"Segoe UI",Roboto,sans-serif;color:#fff}
 .evalbar .etext.onw{color:#403d39}.evalbar .etext.bot{bottom:5px}.evalbar .etext.top{top:5px}
-svg.board{display:block;width:100%;height:auto;user-select:none}
-.b-arrow{animation:arrIn .3s cubic-bezier(.2,.9,.3,1.15) both}
-@keyframes arrIn{from{transform:scale(.55);opacity:0}to{transform:scale(1)}}
-.b-ring{animation:ring 1.4s ease-in-out infinite}@keyframes ring{50%{opacity:.4}}
-.b-target{animation:tgt 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes tgt{0%,100%{transform:scale(.84)}50%{transform:scale(1);opacity:.6}}
-.b-icon{animation:pop .35s cubic-bezier(.2,.9,.3,1.4) both}@keyframes pop{from{transform:scale(0)}}
+svg.board{display:block;width:100%;height:auto;user-select:none;border-radius:3px;overflow:hidden}
+.bhost{position:relative;border-radius:3px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+svg.board .coord{font:700 17px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;pointer-events:none}
+svg.board .pc{transition:none}
+svg.board .pc.slide{transition:transform .2s cubic-bezier(.25,.75,.35,1)}
+svg.board .pc.gone{opacity:0;transition:opacity .1s}
+svg.board.dragging{cursor:grabbing}
+svg.board .L-arr,svg.board .L-ico,svg.board .L-dot{pointer-events:none}
+.b-arrow{animation:bArrIn .28s cubic-bezier(.2,.9,.3,1.12) both}
+.b-arrow.keep{animation:none}
+.b-arrow.pulse{animation:bArrIn .28s cubic-bezier(.2,.9,.3,1.12) both,bBreathe 2.2s ease-in-out .3s infinite}
+@keyframes bArrIn{from{transform:scale(.6);opacity:0}to{transform:scale(1)}}
+@keyframes bBreathe{50%{opacity:.72}}
+.b-ring{animation:ring 1.4s ease-in-out infinite}@keyframes ring{50%{opacity:.35}}
+.b-target{animation:tgt 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes tgt{0%,100%{transform:scale(.84)}50%{transform:scale(1);opacity:.55}}
+.b-icon{animation:bPop .38s cubic-bezier(.2,.9,.3,1.5) both}.b-icon.keep{animation:none}@keyframes bPop{from{transform:scale(0);opacity:0}}
+.promo-x{display:block;height:34px;border:0;background:#f1f1f1;color:#8b8987;font-weight:900;cursor:pointer}.promo-x:hover{background:#e2e2e2;color:#312e2b}
+.sfa-gi{display:inline-block;vertical-align:middle;flex:none;overflow:visible}
+.sfa-fig{font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",sans-serif;font-weight:400;font-size:1.12em;line-height:1;margin-right:1px}
 </style>
 <footer class="foot"><div class="wrap">
   <p>Stockfish Arrow is not affiliated with Chess.com or Lichess. Engine: Stockfish 19 (GPLv3) via stockfish.js. Moves and PGN: chess.js (BSD-2). Pieces: Cburnett, CC BY-SA 3.0, via cm-chessboard.</p>
@@ -655,6 +681,8 @@ svg.board{display:block;width:100%;height:auto;user-select:none}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="lib/chess.js"></script>
+<script src="lib/openings.js"></script>
+<script src="lib/grade.js"></script>
 <script>
 (() => {
 'use strict';
@@ -663,14 +691,22 @@ const $ = (id) => document.getElementById(id);
 const FILES = 'abcdefgh';
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const ARROW = ['#81b64c', '#f7c631', '#5c8bb0'];
-const GRADES = {
-  best: { label: 'Best', sym: '★', color: '#81b64c' },
-  excellent: { label: 'Excellent', sym: '!', color: '#96bc4b' },
-  good: { label: 'Good', sym: '✓', color: '#96af8b' },
-  inaccuracy: { label: 'Inaccuracy', sym: '?!', color: '#f7c631' },
-  mistake: { label: 'Mistake', sym: '?', color: '#ffa459' },
-  blunder: { label: 'Blunder', sym: '??', color: '#fa412d' }
-};
+const GRADES = SFA_grade.GRADES;
+const gIcon = (k, size) => SFA_grade.iconSvg(k, size || 18);
+const figSan = (san, color) => SFA_grade.figurine(esc(san), color);
+const tint = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+// Numbered arrows for the first moves of a line (shown while hovering it).
+function pvArrows(pv, color) {
+  return (pv || []).slice(0, 4).map((u, i) => ({ uci: u, color: i % 2 ? '#e6e6e6' : color, opacity: i ? 0.78 : 0.9, width: i ? 12 : 16, num: i + 1, dashed: i % 2 === 1 })).reverse();
+}
+// Coach line for the move that led to a position, Chess.com style.
+function verdictHtml(p, prev, who, bestUci, extraCls) {
+  const g = GRADES[p.grade];
+  if (!g) return '';
+  const bestSan = !SFA_grade.GOOD.has(p.grade) && bestUci && bestUci !== p.uci ? pvSan(prev.fen, [bestUci], 1)[0] : null;
+  const op = p.grade === 'book' && globalThis.SFA_opening ? SFA_opening(p.fen) : null;
+  return `<div class="verdict ${extraCls || ''}" style="--gc:${g.color}">${gIcon(p.grade, 28)}<div class="vt"><div class="v1">${who || ''}<b>${figSan(p.san, prev.stm)}</b> <span style="color:${g.color}">${g.text}</span></div>${bestSan ? `<div class="v2">Best was <b class="bestmv">${figSan(bestSan, prev.stm)}</b></div>` : op ? `<div class="v2">${esc(op.name)}</div>` : ''}</div></div>`;
+}
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ------------------------------------------------------------- engine
@@ -814,7 +850,8 @@ function pvHtml(fen, sans) {
   let no = +p[5] || 1, white = p[1] === 'w', s = '';
   sans.forEach((m, i) => {
     if (white) s += `<span class="mn">${no}.</span>`; else if (i === 0) s += `<span class="mn">${no}...</span>`;
-    s += i === 0 ? `<b>${esc(m)}</b> ` : esc(m) + ' ';
+    const fs = figSan(m, white ? 'w' : 'b');
+    s += i === 0 ? `<b>${fs}</b> ` : fs + ' ';
     if (!white) no++;
     white = !white;
   });
@@ -834,11 +871,19 @@ function setEvalBar(el, sc, flipped, label) {
 const SVGNS = 'http://www.w3.org/2000/svg';
 function createBoard(host, cfg = {}) {
   host.innerHTML = '';
+  host.classList.add('bhost');
   const svg = document.createElementNS(SVGNS, 'svg');
   svg.setAttribute('viewBox', '0 0 800 800');
   svg.setAttribute('class', 'board' + (cfg.onMove ? ' interactive' : ''));
+  const uid = 'b' + Math.random().toString(36).slice(2, 7);
+  svg.innerHTML = `<defs><filter id="${uid}sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#000" flood-opacity=".32"/></filter>` +
+    `<radialGradient id="${uid}ck"><stop offset="0" stop-color="#ff2a1a"/><stop offset=".3" stop-color="#ff2a1a" stop-opacity=".9"/><stop offset=".75" stop-color="#ff2a1a" stop-opacity=".25"/><stop offset="1" stop-color="#ff2a1a" stop-opacity="0"/></radialGradient>` +
+    `<filter id="${uid}dr" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="7" stdDeviation="5" flood-color="#000" flood-opacity=".45"/></filter></defs>` +
+    '<g class="L-sq"></g><g class="L-hl"></g><g class="L-pc"></g><g class="L-dot"></g><g class="L-arr"></g><g class="L-ico"></g><g class="L-drag"></g>';
   host.appendChild(svg);
-  const st = { flipped: false, o: null, lastFen: '', sel: null, dots: [], drag: null, map: {} };
+  const L = {};
+  for (const k of ['sq', 'hl', 'pc', 'dot', 'arr', 'ico', 'drag']) L[k] = svg.querySelector('.L-' + k);
+  const st = { flipped: null, o: null, lastFen: '', sel: null, dots: [], drag: null, map: {}, els: {}, cache: {}, arrKeys: new Set(), icoKey: '', noAnim: false };
 
   const sqXY = (sq) => {
     const f = FILES.indexOf(sq[0]), r = +sq[1] - 1;
@@ -846,44 +891,10 @@ function createBoard(host, cfg = {}) {
   };
   const center = (sq) => { const [x, y] = sqXY(sq); return [x + 50, y + 50]; };
   const P = (p) => p[0].toFixed(1) + ',' + p[1].toFixed(1);
+  const setLayer = (k, html) => { if (st.cache[k] !== html) { st.cache[k] = html; L[k].innerHTML = html; } };
 
-  function arrow(move, color, opacity, width, dashed) {
-    const from = move.slice(0, 2), to = move.slice(2, 4);
-    const A = center(from), B = center(to);
-    const df = Math.abs(FILES.indexOf(from[0]) - FILES.indexOf(to[0])), dr = Math.abs(+from[1] - +to[1]);
-    const knight = (df === 1 && dr === 2) || (df === 2 && dr === 1);
-    const headLen = width * 2.05, headHalf = width * 1.45, half = width / 2;
-    const pts = knight ? [A, Math.abs(B[0] - A[0]) > Math.abs(B[1] - A[1]) ? [B[0], A[1]] : [A[0], B[1]], B] : [A, B];
-    const L = pts[pts.length - 2];
-    const ll = Math.hypot(B[0] - L[0], B[1] - L[1]) || 1;
-    const u = [(B[0] - L[0]) / ll, (B[1] - L[1]) / ll], n = [-u[1], u[0]];
-    const tip = [B[0] - u[0] * 6, B[1] - u[1] * 6];
-    const base = [tip[0] - u[0] * headLen, tip[1] - u[1] * headLen];
-    const F = pts[1], fl = Math.hypot(F[0] - A[0], F[1] - A[1]) || 1;
-    const v = [(F[0] - A[0]) / fl, (F[1] - A[1]) / fl], vn = [-v[1], v[0]];
-    const tail = [A[0] + v[0] * 22, A[1] + v[1] * 22];
-    const head = [[base[0] + n[0] * headHalf, base[1] + n[1] * headHalf], tip, [base[0] - n[0] * headHalf, base[1] - n[1] * headHalf]];
-    const style = `transform-origin:${tail[0].toFixed(1)}px ${tail[1].toFixed(1)}px`;
-    if (dashed) {
-      const shaft = [tail].concat(knight ? [pts[1]] : []).concat([base]);
-      return `<g class="b-arrow" opacity="${opacity}" style="${style}" filter="url(#bshadow)"><polyline points="${shaft.map(P).join(' ')}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${width * 1.3} ${width * 1.05}"/><polygon points="${head.map(P).join(' ')}" fill="${color}" stroke="${color}" stroke-width="2" stroke-linejoin="round"/></g>`;
-    }
-    let poly;
-    if (!knight) {
-      poly = [[tail[0] + n[0] * half, tail[1] + n[1] * half], [base[0] + n[0] * half, base[1] + n[1] * half], head[0], head[1], head[2], [base[0] - n[0] * half, base[1] - n[1] * half], [tail[0] - n[0] * half, tail[1] - n[1] * half]];
-    } else {
-      const C = pts[1];
-      poly = [[tail[0] + vn[0] * half, tail[1] + vn[1] * half], [C[0] + vn[0] * half + n[0] * half, C[1] + vn[1] * half + n[1] * half], [base[0] + n[0] * half, base[1] + n[1] * half], head[0], head[1], head[2], [base[0] - n[0] * half, base[1] - n[1] * half], [C[0] - vn[0] * half - n[0] * half, C[1] - vn[1] * half - n[1] * half], [tail[0] - vn[0] * half, tail[1] - vn[1] * half]];
-    }
-    return `<g class="b-arrow" opacity="${opacity}" style="${style}" filter="url(#bshadow)"><polygon points="${poly.map(P).join(' ')}" fill="${color}" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"/></g>`;
-  }
-
-  function render() {
-    const o = st.o;
-    if (!o) return;
-    let s = '<defs><filter id="bshadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".35"/></filter>' +
-      '<radialGradient id="bcheck"><stop offset="0" stop-color="#ff2a1a"/><stop offset=".35" stop-color="#ff2a1a" stop-opacity=".85"/><stop offset="1" stop-color="#ff2a1a" stop-opacity="0"/></radialGradient>' +
-      '<filter id="bdrag" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#000" flood-opacity=".45"/></filter></defs>';
+  function drawSquares() {
+    let s = '';
     for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
       const light = (r + f) % 2 === 1;
       s += `<rect x="${f * 100}" y="${(7 - r) * 100}" width="100" height="100" fill="${light ? '#ebecd0' : '#739552'}"/>`;
@@ -891,65 +902,205 @@ function createBoard(host, cfg = {}) {
     for (let i = 0; i < 8; i++) {
       const file = st.flipped ? FILES[7 - i] : FILES[i];
       const rank = st.flipped ? i + 1 : 8 - i;
-      s += `<text x="${i * 100 + 92}" y="793" text-anchor="end" font-size="19" font-weight="700" fill="${i % 2 ? '#739552' : '#ebecd0'}" font-family="system-ui,sans-serif">${file}</text>`;
-      s += `<text x="5" y="${i * 100 + 21}" font-size="19" font-weight="700" fill="${i % 2 ? '#ebecd0' : '#739552'}" font-family="system-ui,sans-serif">${rank}</text>`;
+      s += `<text class="coord" x="${i * 100 + 94}" y="792" text-anchor="end" fill="${i % 2 ? '#739552' : '#ebecd0'}">${file}</text>`;
+      s += `<text class="coord" x="5" y="${i * 100 + 21}" fill="${i % 2 ? '#ebecd0' : '#739552'}">${rank}</text>`;
     }
-    if (o.lastMove) for (const sq of [o.lastMove.slice(0, 2), o.lastMove.slice(2, 4)]) {
-      const [x, y] = sqXY(sq);
-      s += `<rect x="${x}" y="${y}" width="100" height="100" fill="rgba(255,255,51,.5)"/>`;
+    L.sq.innerHTML = s;
+  }
+
+  // Chess.com-style arrow: one smooth polygon, slim tapered head, knight moves bent in an L.
+  function arrowShape(move, width) {
+    const from = move.slice(0, 2), to = move.slice(2, 4);
+    const A = center(from), B = center(to);
+    const df = Math.abs(FILES.indexOf(from[0]) - FILES.indexOf(to[0])), dr = Math.abs(+from[1] - +to[1]);
+    const knight = (df === 1 && dr === 2) || (df === 2 && dr === 1);
+    const headLen = width * 2.15, headHalf = width * 1.5, half = width / 2;
+    const pts = knight ? [A, Math.abs(B[0] - A[0]) > Math.abs(B[1] - A[1]) ? [B[0], A[1]] : [A[0], B[1]], B] : [A, B];
+    const Lp = pts[pts.length - 2];
+    const ll = Math.hypot(B[0] - Lp[0], B[1] - Lp[1]) || 1;
+    const u = [(B[0] - Lp[0]) / ll, (B[1] - Lp[1]) / ll], n = [-u[1], u[0]];
+    const tip = [B[0] - u[0] * 8, B[1] - u[1] * 8];
+    const base = [tip[0] - u[0] * headLen, tip[1] - u[1] * headLen];
+    const F = pts[1], fl = Math.hypot(F[0] - A[0], F[1] - A[1]) || 1;
+    const v = [(F[0] - A[0]) / fl, (F[1] - A[1]) / fl], vn = [-v[1], v[0]];
+    const tail = [A[0] + v[0] * 24, A[1] + v[1] * 24];
+    const head = [[base[0] + n[0] * headHalf, base[1] + n[1] * headHalf], tip, [base[0] - n[0] * headHalf, base[1] - n[1] * headHalf]];
+    let poly;
+    if (!knight) {
+      poly = [[tail[0] + n[0] * half, tail[1] + n[1] * half], [base[0] + n[0] * half, base[1] + n[1] * half], head[0], head[1], head[2], [base[0] - n[0] * half, base[1] - n[1] * half], [tail[0] - n[0] * half, tail[1] - n[1] * half]];
+    } else {
+      const C = pts[1];
+      poly = [[tail[0] + vn[0] * half, tail[1] + vn[1] * half], [C[0] + vn[0] * half + n[0] * half, C[1] + vn[1] * half + n[1] * half], [base[0] + n[0] * half, base[1] + n[1] * half], head[0], head[1], head[2], [base[0] - n[0] * half, base[1] - n[1] * half], [C[0] - vn[0] * half - n[0] * half, C[1] - vn[1] * half - n[1] * half], [tail[0] - vn[0] * half, tail[1] - vn[1] * half]];
     }
-    if (st.sel) { const [x, y] = sqXY(st.sel); s += `<rect x="${x}" y="${y}" width="100" height="100" fill="rgba(255,255,51,.55)"/>`; }
-    if (o.check) { const [x, y] = sqXY(o.check); s += `<rect x="${x}" y="${y}" width="100" height="100" fill="url(#bcheck)"/>`; }
+    return { poly, tail, base, head, knight, corner: pts[1], tip, mid: knight ? pts[1] : [(tail[0] + base[0]) / 2, (tail[1] + base[1]) / 2] };
+  }
+  function arrowSvg(a, keep) {
+    const w = a.width || 16, op = a.opacity === undefined ? 0.8 : a.opacity;
+    const sh = arrowShape(a.uci, w);
+    const style = `transform-origin:${sh.tail[0].toFixed(1)}px ${sh.tail[1].toFixed(1)}px`;
+    const cls = 'b-arrow' + (keep ? ' keep' : '') + (a.pulse ? ' pulse' : '');
+    let body;
+    if (a.dashed) {
+      const shaft = [sh.tail].concat(sh.knight ? [sh.corner] : []).concat([sh.base]);
+      body = `<polyline points="${shaft.map(P).join(' ')}" fill="none" stroke="${a.color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${(w * 1.25).toFixed(1)} ${(w * 1.05).toFixed(1)}"/><polygon points="${sh.head.map(P).join(' ')}" fill="${a.color}" stroke="${a.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    } else body = `<polygon points="${sh.poly.map(P).join(' ')}" fill="${a.color}" stroke="${a.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    if (a.num) {
+      const c = sh.mid;
+      body += `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="15" fill="#262522" stroke="${a.color}" stroke-width="3.5"/><text x="${c[0].toFixed(1)}" y="${(c[1] + 6.2).toFixed(1)}" text-anchor="middle" font-size="18" font-weight="900" fill="#fff" font-family="-apple-system,'Segoe UI',Roboto,sans-serif">${a.num}</text>`;
+    }
+    return `<g class="${cls}" opacity="${op}" style="${style}" filter="url(#${uid}sh)">${body}</g>`;
+  }
+
+  function drawHighlights() {
+    const o = st.o;
+    let s = '';
+    const fill = (sq, color) => { const [x, y] = sqXY(sq); s += `<rect x="${x}" y="${y}" width="100" height="100" fill="${color}"/>`; };
+    if (o.lastMove) {
+      const c = o.lastColor || 'rgba(255,255,51,.5)';
+      fill(o.lastMove.slice(0, 2), c); fill(o.lastMove.slice(2, 4), c);
+    }
+    if (st.sel) fill(st.sel, 'rgba(255,255,51,.55)');
+    if (o.check) { const [x, y] = sqXY(o.check); s += `<rect x="${x}" y="${y}" width="100" height="100" fill="url(#${uid}ck)"/>`; }
     if (o.hint) {
       const [fx, fy] = sqXY(o.hint.slice(0, 2)), [tx, ty] = sqXY(o.hint.slice(2, 4));
-      s += `<rect x="${fx}" y="${fy}" width="100" height="100" fill="rgba(129,182,76,.5)"/>`;
-      s += `<rect class="b-ring" x="${fx + 2.5}" y="${fy + 2.5}" width="95" height="95" fill="none" stroke="#81b64c" stroke-width="5"/>`;
-      s += `<rect x="${tx}" y="${ty}" width="100" height="100" fill="rgba(129,182,76,.38)"/>`;
-      s += `<circle class="b-target" cx="${tx + 50}" cy="${ty + 50}" r="40" fill="none" stroke="#81b64c" stroke-width="5"/>`;
+      s += `<rect x="${fx}" y="${fy}" width="100" height="100" fill="rgba(129,182,76,.45)"/>`;
+      s += `<rect class="b-ring" x="${fx + 3}" y="${fy + 3}" width="94" height="94" rx="2" fill="none" stroke="#81b64c" stroke-width="6"/>`;
+      s += `<rect x="${tx}" y="${ty}" width="100" height="100" fill="rgba(129,182,76,.32)"/>`;
+      s += `<circle class="b-target" cx="${tx + 50}" cy="${ty + 50}" r="38" fill="none" stroke="#81b64c" stroke-width="6"/>`;
     }
-    if (st.drag && st.drag.over && st.drag.over !== st.drag.from) {
+    if (st.drag && st.drag.moved && st.drag.over) {
       const [x, y] = sqXY(st.drag.over);
-      s += `<rect x="${x + 3}" y="${y + 3}" width="94" height="94" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="6"/>`;
+      s += `<rect x="${x + 3}" y="${y + 3}" width="94" height="94" fill="none" stroke="rgba(255,255,255,.72)" stroke-width="6"/>`;
     }
-    // pieces
-    st.map = {};
-    const rows = o.fen.split(' ')[0].split('/');
-    rows.forEach((row, i) => {
+    setLayer('hl', s);
+  }
+
+  const pieceTf = (sq) => { const [x, y] = sqXY(sq); return `translate(${x}px,${y}px) scale(2.5)`; };
+  function newPiece(id, sq) {
+    const el = document.createElementNS(SVGNS, 'use');
+    el.setAttribute('href', '#pc-' + id);
+    el.setAttribute('class', 'pc');
+    el.style.transform = pieceTf(sq);
+    el.dataset.id = id;
+    return el;
+  }
+  function parseFen(fen) {
+    const m = {};
+    fen.split(' ')[0].split('/').forEach((row, i) => {
       let f = 0;
       for (const ch of row) {
         if (/\d/.test(ch)) { f += +ch; continue; }
-        const sq = FILES[f] + (8 - i);
-        const id = (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toLowerCase();
-        st.map[sq] = id;
-        if (!(st.drag && st.drag.from === sq && st.drag.moved)) {
-          const [x, y] = sqXY(sq);
-          s += `<use href="#pc-${id}" transform="translate(${x},${y}) scale(2.5)"/>`;
-        }
+        m[FILES[f] + (8 - i)] = (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toLowerCase();
         f++;
       }
     });
-    // legal-move dots (over pieces, like most boards)
+    return m;
+  }
+  // Diff pieces against the new position; pieces that moved slide to their new square.
+  function drawPieces(rebuild) {
+    const next = parseFen(st.o.fen);
+    const els = st.els;
+    if (rebuild) {
+      L.pc.innerHTML = '';
+      for (const k in els) delete els[k];
+      for (const sq in next) { const el = newPiece(next[sq], sq); els[sq] = el; L.pc.appendChild(el); }
+      st.map = next;
+      return;
+    }
+    const gone = [], added = [];
+    for (const sq in els) if (els[sq].dataset.id !== next[sq]) gone.push(sq);
+    for (const sq in next) if (!els[sq] || els[sq].dataset.id !== next[sq]) added.push(sq);
+    const keep = {};
+    for (const sq in els) if (!gone.includes(sq)) keep[sq] = els[sq];
+    const free = gone.map((sq) => ({ sq, el: els[sq], used: false }));
+    const dist = (a, b) => Math.hypot(FILES.indexOf(a[0]) - FILES.indexOf(b[0]), +a[1] - +b[1]);
+    const anim = !st.noAnim && added.length <= 4 && gone.length <= 4;
+    const placed = {};
+    // exact piece matches first (normal moves, castling), then promotions (pawn -> new piece, same colour)
+    for (const pass of [0, 1]) {
+      for (const sq of added) {
+        if (placed[sq]) continue;
+        const id = next[sq];
+        let best = null, bd = 99;
+        for (const g of free) {
+          if (g.used) continue;
+          const ok = pass === 0 ? g.el.dataset.id === id : (g.el.dataset.id[0] === id[0] && g.el.dataset.id[1] === 'p' && (sq[1] === '8' || sq[1] === '1'));
+          if (!ok) continue;
+          const d = dist(g.sq, sq);
+          if (d < bd) { bd = d; best = g; }
+        }
+        if (best && anim && bd < 8) {
+          best.used = true;
+          const el = best.el;
+          if (el.dataset.id !== id) { el.setAttribute('href', '#pc-' + id); el.dataset.id = id; }
+          L.pc.appendChild(el); // on top while sliding
+          el.classList.add('slide');
+          el.style.transform = pieceTf(sq);
+          clearTimeout(el._t);
+          el._t = setTimeout(() => el.classList.remove('slide'), 260);
+          placed[sq] = el;
+        }
+      }
+    }
+    for (const g of free) if (!g.used) { const el = g.el; el.classList.add('gone'); setTimeout(() => el.remove(), anim ? 110 : 0); }
+    for (const sq of added) if (!placed[sq]) { const el = newPiece(next[sq], sq); L.pc.appendChild(el); placed[sq] = el; }
+    for (const k in els) delete els[k];
+    Object.assign(els, keep, placed);
+    st.map = next;
+    st.noAnim = false;
+  }
+
+  function drawDots() {
+    let s = '';
     for (const t of st.dots) {
       const [x, y] = sqXY(t);
       s += st.map[t]
-        ? `<circle cx="${x + 50}" cy="${y + 50}" r="44" fill="none" stroke="rgba(0,0,0,.16)" stroke-width="9" pointer-events="none"/>`
-        : `<circle cx="${x + 50}" cy="${y + 50}" r="15" fill="rgba(0,0,0,.16)" pointer-events="none"/>`;
+        ? `<circle cx="${x + 50}" cy="${y + 50}" r="43" fill="none" stroke="rgba(0,0,0,.14)" stroke-width="10"/>`
+        : `<circle cx="${x + 50}" cy="${y + 50}" r="16" fill="rgba(0,0,0,.14)"/>`;
     }
-    for (const a of o.arrows || []) s += arrow(a.uci, a.color, a.opacity, a.width, a.dashed);
-    if (o.grade) {
-      const g = GRADES[o.grade.grade];
-      const [cx, cy] = center(o.grade.sq);
-      const x = Math.min(cx + 38, 780), y = Math.max(cy - 38, 20), fs = g.sym.length > 1 ? 19 : 23;
-      s += `<g class="b-icon" style="transform-origin:${x}px ${y}px"><circle cx="${x}" cy="${y + 2.5}" r="20" fill="rgba(0,0,0,.35)"/><circle cx="${x}" cy="${y}" r="20" fill="${g.color}" stroke="#fff" stroke-width="3"/><text x="${x}" y="${y + fs * 0.36}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">${g.sym}</text></g>`;
-    }
-    svg.innerHTML = s;
-    if (st.drag && st.drag.moved) svg.appendChild(st.drag.el);
+    setLayer('dot', s);
+  }
+
+  function drawArrows() {
+    const list = st.o.arrows || [];
+    const keys = list.map((a) => [a.uci, a.color, a.dashed ? 1 : 0, a.num || ''].join(':'));
+    const sig = keys.join('|') + '#' + list.map((a) => (a.opacity || 0.8) + '/' + (a.width || 16)).join(',') + (st.flipped ? 'F' : '');
+    if (sig === st.cache.arrSig) return;
+    st.cache.arrSig = sig;
+    const prev = st.arrKeys;
+    let s = '';
+    list.forEach((a, i) => { s += arrowSvg(a, prev.has(keys[i])); });
+    st.arrKeys = new Set(keys);
+    L.arr.innerHTML = s;
+  }
+
+  function drawIcon() {
+    const o = st.o;
+    if (!o.grade || !globalThis.SFA_grade || !SFA_grade.GRADES[o.grade.grade]) { setLayer('ico', ''); st.icoKey = ''; return; }
+    const [cx, cy] = center(o.grade.sq);
+    const x = Math.min(cx + 36, 778), y = Math.max(cy - 36, 22);
+    const key = o.grade.sq + o.grade.grade + (st.flipped ? 'F' : '');
+    const html = `<g class="b-icon${key === st.icoKey ? ' keep' : ''}" style="transform-origin:${x}px ${y}px">${SFA_grade.iconInner(o.grade.grade, x, y, 21)}</g>`;
+    st.icoKey = key;
+    if (st.cache.icoSig !== key) { st.cache.icoSig = key; L.ico.innerHTML = html; }
+  }
+
+  function render() {
+    if (!st.o) return;
+    drawHighlights();
+    drawDots();
+    drawArrows();
+    drawIcon();
   }
 
   function set(o) {
+    const flipChanged = !!o.flipped !== st.flipped;
     st.flipped = !!o.flipped;
-    if (o.fen !== st.lastFen) { st.lastFen = o.fen; st.sel = null; st.dots = []; }
+    const fenChanged = o.fen !== st.lastFen;
+    if (fenChanged) { st.lastFen = o.fen; st.sel = null; st.dots = []; }
     st.o = o;
+    if (flipChanged) { drawSquares(); st.cache.arrSig = null; st.cache.icoSig = null; }
+    if (flipChanged || fenChanged) drawPieces(flipChanged || !Object.keys(st.els).length);
     render();
   }
 
@@ -968,8 +1119,9 @@ function createBoard(host, cfg = {}) {
   const clearSel = () => { st.sel = null; st.dots = []; };
   function placeDrag(e) {
     const [x, y] = toBoard(e);
-    st.drag.el.setAttribute('transform', `translate(${(x - 55).toFixed(1)},${(y - 58).toFixed(1)}) scale(2.75)`);
+    st.drag.el.setAttribute('transform', `translate(${(x - 56).toFixed(1)},${(y - 60).toFixed(1)}) scale(2.8)`);
   }
+  const showSrc = (on) => { const d = st.drag; if (d && st.els[d.from]) st.els[d.from].style.visibility = on ? '' : 'hidden'; };
   if (cfg.onMove) {
     svg.addEventListener('pointerdown', (e) => {
       if (e.button > 0 || !st.o) return;
@@ -983,7 +1135,7 @@ function createBoard(host, cfg = {}) {
         st.dots = cfg.targets(sq);
         const el = document.createElementNS(SVGNS, 'use');
         el.setAttribute('href', '#pc-' + st.map[sq]);
-        el.setAttribute('filter', 'url(#bdrag)');
+        el.setAttribute('filter', `url(#${uid}dr)`);
         el.setAttribute('pointer-events', 'none');
         st.drag = { from: sq, el, over: sq, moved: false, wasSel, x0: e.clientX, y0: e.clientY };
         placeDrag(e);
@@ -994,18 +1146,25 @@ function createBoard(host, cfg = {}) {
     svg.addEventListener('pointermove', (e) => {
       const d = st.drag;
       if (!d) return;
-      if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 4) { d.moved = true; render(); }
+      if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 4) { d.moved = true; showSrc(false); L.drag.appendChild(d.el); svg.classList.add('dragging'); render(); }
       if (!d.moved) return;
       placeDrag(e);
       const sq = sqAt(e);
-      if (sq !== d.over) { d.over = sq; render(); }
+      if (sq !== d.over) { d.over = sq; drawHighlights(); }
     });
     const end = (e, cancel) => {
       const d = st.drag;
       if (!d) return;
+      showSrc(true);
+      d.el.remove();
+      svg.classList.remove('dragging');
       st.drag = null;
       const sq = cancel ? null : sqAt(e);
-      if (sq && sq !== d.from && st.dots.includes(sq)) { clearSel(); render(); cfg.onMove(d.from, sq); return; }
+      if (sq && sq !== d.from && st.dots.includes(sq)) {
+        clearSel();
+        if (d.moved) { st.noAnim = true; if (st.els[d.from]) st.els[d.from].style.transform = pieceTf(sq); }
+        render(); cfg.onMove(d.from, sq); return;
+      }
       if (!d.moved && d.wasSel && sq === d.from) clearSel();
       render();
     };
@@ -1033,13 +1192,17 @@ function createBoard(host, cfg = {}) {
         b.addEventListener('click', (e) => { e.stopPropagation(); done(t); });
         box.appendChild(b);
       }
+      const x = document.createElement('button');
+      x.className = 'promo-x'; x.title = 'Cancel'; x.textContent = '✕';
+      x.addEventListener('click', (e) => { e.stopPropagation(); done(null); });
+      box.appendChild(x);
       ov.appendChild(box);
       ov.addEventListener('click', () => done(null));
       host.appendChild(ov);
     });
   }
 
-  return { set, svg, state: st, promo, redraw: () => { clearSel(); render(); } };
+  return { set, svg, state: st, promo, redraw: () => { clearSel(); st.noAnim = true; if (st.o) drawPieces(true); render(); } };
 }
 
 // ------------------------------------------------------------- routing
@@ -1117,7 +1280,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) demo.
 
 // ------------------------------------------------------------- downloads
 const EXT_FILES = ['manifest.json', 'background.js', 'offscreen.html', 'offscreen.js', 'content.js', 'content.css', 'popup.html', 'popup.js',
-  'icons/icon16.png', 'icons/icon48.png', 'icons/icon128.png', 'lib/chess.js', 'lib/CHESSJS-LICENSE.txt',
+  'icons/icon16.png', 'icons/icon48.png', 'icons/icon128.png', 'lib/chess.js', 'lib/openings.js', 'lib/grade.js', 'lib/CHESSJS-LICENSE.txt',
   'engine/sf-lite.js', 'engine/sf-lite.wasm', 'engine/STOCKFISH-LICENSE.txt', 'engine/sf-full.js'];
 const FULL_PARTS = ['engine/sf-full.part0.wasm', 'engine/sf-full.part1.wasm', 'engine/sf-full.part2.wasm', 'engine/sf-full.part3.wasm'];
 let downloadsApi;
@@ -1212,7 +1375,7 @@ for (const b of document.querySelectorAll('[data-copy]')) {
 const az = (() => {
   const board = createBoard($('azBoard'));
   let game = null; // { positions:[{fen,san,uci,clock,stm,eval,grade,acc}], headers }
-  let ply = 0, flipped = false, reviewGen = 0, liveGen = 0, live = null;
+  let ply = 0, flipped = false, reviewGen = 0, liveGen = 0, live = null, azPreview = 0;
 
   const SAMPLE = '[Event "Paris"]\n[Site "Paris FRA"]\n[Date "1858.??.??"]\n[White "Paul Morphy"]\n[Black "Duke Karl / Count Isouard"]\n[Result "1-0"]\n\n' + OPERA;
 
@@ -1297,7 +1460,7 @@ const az = (() => {
       if (k >= ps.length) return '<span></span>';
       const p = ps[k];
       const g = p.grade ? GRADES[p.grade] : null;
-      return `<span class="mv${k === ply ? ' cur' : ''}" data-ply="${k}">${g ? `<i class="gi" style="background:${g.color}">${g.sym}</i>` : ''}${esc(p.san)}</span>`;
+      return `<span class="mv${k === ply ? ' cur' : ''}${g ? ' g-' + p.grade : ''}" data-ply="${k}">${g ? gIcon(p.grade, 16) : ''}<span class="san">${figSan(p.san, ps[k - 1].stm)}</span></span>`;
     };
     if (firstBlack) { html += `<div class="mrow"><span class="no">${no}.</span><span class="mv">…</span>${cell(1)}</div>`; i = 2; no++; }
     for (; i < ps.length; i += 2) { html += `<div class="mrow"><span class="no">${no}.</span>${cell(i)}${cell(i + 1)}</div>`; no++; }
@@ -1322,13 +1485,14 @@ const az = (() => {
       if (gen !== reviewGen) return;
       const p = ps[i];
       if (p.eval && (p.eval.over || p.eval.depth >= depth)) { gradeAround(i); continue; }
-      const r = await reviewEngine.analyze(p.fen, { depth, multipv: 1 });
+      const r = await reviewEngine.analyze(p.fen, { depth, multipv: 2 });
       if (gen !== reviewGen) return;
       if (!r) { if (!reviewEngine.w) { $('revState').textContent = 'Engine unavailable in this view'; return; } continue; }
       const l = r.lines[1];
       if (l) {
         const sc = whiteScore(l, p.stm);
-        p.eval = { cp: sc.cp, mate: sc.mate, best: r.best || l.pv[0], depth: l.depth };
+        const l2 = r.lines[2];
+        p.eval = { cp: sc.cp, mate: sc.mate, best: r.best || l.pv[0], depth: l.depth, second: l2 ? whiteScore(l2, p.stm) : null };
       }
       done++;
       $('revProg').querySelector('i').style.width = Math.round((done / Math.max(1, todo)) * 100) + '%';
@@ -1351,38 +1515,44 @@ const az = (() => {
     if (i < 1) return;
     const ps = game.positions, before = ps[i - 1].eval, after = ps[i].eval;
     if (!before || !after) return;
-    const mover = ps[i - 1].stm;
-    const sign = mover === 'w' ? 1 : -1;
-    const wb = winPct(before.cp || 0, before.mate), wa = winPct(after.cp || 0, after.mate);
-    const loss = Math.max(0, (wb - wa) * sign);
-    let grade;
-    if (before.best && ps[i].uci === before.best) grade = 'best';
-    else if (loss < 2) grade = 'excellent';
-    else if (loss < 5) grade = 'good';
-    else if (loss < 10) grade = 'inaccuracy';
-    else if (loss < 20) grade = 'mistake';
-    else grade = 'blunder';
-    ps[i].grade = grade;
-    ps[i].acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+    const r = SFA_grade.classify({
+      fenBefore: ps[i - 1].fen, fenAfter: ps[i].fen, uci: ps[i].uci, mover: ps[i - 1].stm, ply: i,
+      before, after, mates: after.over === 'mate', prevGrade: i > 1 ? ps[i - 1].grade : null, prevUci: ps[i - 1].uci
+    });
+    ps[i].grade = r.grade;
+    ps[i].acc = r.acc;
   }
 
   function renderSummary() {
     const ps = game.positions;
-    const acc = { w: [], b: [] }, cnt = { w: {}, b: {} };
-    for (let i = 1; i < ps.length; i++) {
-      const c = ps[i - 1].stm;
-      if (ps[i].acc !== undefined) acc[c].push(ps[i].acc);
-      if (ps[i].grade) cnt[c][ps[i].grade] = (cnt[c][ps[i].grade] || 0) + 1;
+    const cnt = { w: {}, b: {} }, wins = [], accs = [];
+    for (let i = 0; i < ps.length; i++) {
+      const e = ps[i].eval;
+      wins.push(e ? (e.over === 'mate' ? (ps[i].stm === 'w' ? 0 : 100) : winPct(e.cp || 0, e.mate)) : (wins.length ? wins[wins.length - 1] : 50));
+      if (i > 0) {
+        accs.push(ps[i].acc);
+        const c = ps[i - 1].stm;
+        if (ps[i].grade) cnt[c][ps[i].grade] = (cnt[c][ps[i].grade] || 0) + 1;
+      } else accs.push(null);
     }
-    const avg = (a) => (a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : '–');
-    $('accW').textContent = avg(acc.w);
-    $('accB').textContent = avg(acc.b);
+    const firstBlack = ps[0].stm === 'b';
+    const accOf = (c) => {
+      // gameAccuracy assumes white moves first; shift by one if the game starts with Black
+      const w = firstBlack ? [50].concat(wins) : wins, a = firstBlack ? [null, null].concat(accs.slice(1)) : accs;
+      const v = SFA_grade.gameAccuracy(w, a, c);
+      return v === null ? '–' : v.toFixed(1);
+    };
+    $('accW').textContent = accOf('w');
+    $('accB').textContent = accOf('b');
     let t = '';
-    for (const k of Object.keys(GRADES)) {
+    for (const k of SFA_grade.ORDER) {
       const g = GRADES[k];
-      t += `<tr><td class="n">${cnt.w[k] || 0}</td><td class="g"><i class="gi" style="background:${g.color}">${g.sym}</i>${g.label}</td><td class="n">${cnt.b[k] || 0}</td></tr>`;
+      t += `<tr class="gr-${k}${cnt.w[k] || cnt.b[k] ? '' : ' zero'}"><td class="gl">${g.label}</td><td class="n" style="color:${cnt.w[k] ? g.color : ''}">${cnt.w[k] || 0}</td><td class="gic">${gIcon(k, 24)}</td><td class="n" style="color:${cnt.b[k] ? g.color : ''}">${cnt.b[k] || 0}</td></tr>`;
     }
     $('gradeTab').innerHTML = t;
+    let op = null;
+    for (let i = ps.length - 1; i >= 0 && !op; i--) op = SFA_opening(ps[i].fen);
+    if ($('azOpening')) $('azOpening').innerHTML = op ? `${gIcon('book', 16)}<span><b>${esc(op.eco)}</b> ${esc(op.name)}</span>` : '';
     renderGraph();
   }
 
@@ -1399,7 +1569,7 @@ const az = (() => {
     s += `<line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#8b8987" stroke-width="1" stroke-dasharray="4 4" opacity=".6"/>`;
     for (let i = 1; i < ps.length; i++) {
       const g = ps[i].grade;
-      if (g === 'blunder' || g === 'mistake' || g === 'inaccuracy') s += `<circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="4" fill="${GRADES[g].color}" stroke="#262522" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+      if (['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'].includes(g)) s += `<circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="4.5" fill="${GRADES[g].color}" stroke="#262522" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
     }
     s += `<line x1="${(ply / n) * W}" x2="${(ply / n) * W}" y1="0" y2="${H}" stroke="#81b64c" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`;
     $('graph').innerHTML = s;
@@ -1447,7 +1617,7 @@ const az = (() => {
       const l = live.lines[k];
       if (!l) continue;
       const sc = whiteScore(l, p.stm);
-      h += `<div class="ln"><i class="sw" style="background:${ARROW[k - 1]}"></i><span class="chip sc ${whiteAhead(sc) ? 'w' : 'b'}">${fmt(sc)}</span><span class="pv">${pvHtml(p.fen, pvSan(p.fen, l.pv, 9))}</span></div>`;
+      h += `<div class="ln${azPreview === k ? ' hov' : ''}" data-k="${k}"><i class="sw" style="background:${ARROW[k - 1]}"></i><span class="chip sc ${whiteAhead(sc) ? 'w' : 'b'}">${fmt(sc)}</span><span class="pv">${pvHtml(p.fen, pvSan(p.fen, l.pv, 9))}</span></div>`;
     }
     $('liveLines').innerHTML = h;
   }
@@ -1462,9 +1632,15 @@ const az = (() => {
   function renderPosition(fromLive) {
     if (!game) return;
     const p = game.positions[ply];
+    const prev = ply > 0 ? game.positions[ply - 1] : null;
     const arrows = [];
     let hint = null;
-    if (live && live.fen === p.fen && $('oArrows').checked) {
+    const bad = p.grade && !SFA_grade.GOOD.has(p.grade) && prev && prev.eval && prev.eval.best && prev.eval.best !== p.uci;
+    if (azPreview && live && live.fen === p.fen && live.lines[azPreview]) {
+      arrows.push(...pvArrows(live.lines[azPreview].pv, ARROW[azPreview - 1]));
+    } else if (bad && $('oArrows').checked) {
+      arrows.push({ uci: prev.eval.best, color: '#81b64c', opacity: 0.85, width: 17, pulse: true });
+    } else if (live && live.fen === p.fen && $('oArrows').checked) {
       const L = live.lines;
       for (let k = 3; k >= 2; k--) if (L[k] && L[k].pv[0] && (!L[1] || L[k].pv[0] !== L[1].pv[0])) arrows.push({ uci: L[k].pv[0], color: ARROW[k - 1], opacity: 0.7, width: 13 });
       if (L[1] && L[1].pv[1]) arrows.push({ uci: L[1].pv[1], color: '#e6e6e6', opacity: 0.5, width: 10, dashed: true });
@@ -1474,8 +1650,9 @@ const az = (() => {
       fen: p.fen,
       flipped,
       lastMove: p.uci,
+      lastColor: p.grade && $('oGrades').checked && GRADES[p.grade] ? tint(GRADES[p.grade].color, 0.5) : null,
       arrows,
-      hint: $('oHints').checked ? hint : null,
+      hint: $('oHints').checked && !azPreview ? hint : null,
       grade: $('oGrades').checked && p.grade && p.uci ? { sq: p.uci.slice(2, 4), grade: p.grade } : null
     });
     // eval bar + header score
@@ -1501,9 +1678,7 @@ const az = (() => {
     if (!fromLive) {
       const prev = ply > 0 ? game.positions[ply - 1] : null;
       if (p.grade && prev && prev.eval) {
-        const g = GRADES[p.grade];
-        const bestSan = p.grade !== 'best' && prev.eval.best ? pvSan(prev.fen, [prev.eval.best], 1)[0] : null;
-        $('verdict').innerHTML = `<div class="verdict"><i class="gi" style="background:${g.color};width:24px;height:24px;font-size:11px">${g.sym}</i><span><b>${esc(p.san)}</b> is ${p.grade === 'best' ? 'the' : /^[aeiou]/i.test(g.label) ? 'an' : 'a'} <b style="color:${g.color}">${g.label.toLowerCase()}${['best', 'excellent', 'good'].includes(p.grade) ? ' move' : ''}</b>${bestSan ? ` · best was <b>${esc(bestSan)}</b>` : ''}</span></div>`;
+        $('verdict').innerHTML = verdictHtml(p, prev, '', prev.eval.best);
       } else $('verdict').innerHTML = '';
     }
   }
@@ -1529,6 +1704,8 @@ const az = (() => {
     load(text);
   });
   $('moveList').addEventListener('click', (e) => { const m = e.target.closest('[data-ply]'); if (m) goto(+m.dataset.ply); });
+  $('liveLines').addEventListener('mouseover', (e) => { const l = e.target.closest('[data-k]'); const k = l ? +l.dataset.k : 0; if (k !== azPreview) { azPreview = k; if (game) { renderLive(); renderPosition(true); } } });
+  $('liveLines').addEventListener('mouseleave', () => { if (azPreview) { azPreview = 0; if (game) { renderLive(); renderPosition(true); } } });
   $('graph').addEventListener('click', (e) => {
     if (!game) return;
     const r = $('graph').getBoundingClientRect();
@@ -1563,18 +1740,6 @@ const az = (() => {
 })();
 
 // ------------------------------------------------------------- shared grading
-function gradeOf(before, after, uci, mover, mates) {
-  const sign = mover === 'w' ? 1 : -1;
-  const loss = Math.max(0, (winPct(before.cp || 0, before.mate) - winPct(after.cp || 0, after.mate)) * sign);
-  let grade;
-  if (mates || (before.best && uci === before.best)) grade = 'best';
-  else if (loss < 2) grade = 'excellent';
-  else if (loss < 5) grade = 'good';
-  else if (loss < 10) grade = 'inaccuracy';
-  else if (loss < 20) grade = 'mistake';
-  else grade = 'blunder';
-  return { grade, loss, acc: Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669)) };
-}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------- sounds (synthesized, no files)
@@ -1660,6 +1825,7 @@ const play = (() => {
   let liveGen = 0, live = null, hintFen = null;
   let botGen = 0, botBusy = false, level = 2, colorPick = 'w', userColor = 'w';
   const opt = { best: true, evalbar: true, grade: true, sound: true };
+  let plPreview = 0;
   const cur = () => ps[ply];
   const isLast = () => ply === ps.length - 1;
   const keyOf = (fen) => fen.split(' ').slice(0, 4).join(' ');
@@ -1792,10 +1958,11 @@ const play = (() => {
       evalCache.set(fen, v);
       return v;
     }
-    const r = await gradeEngine.analyze(fen, { depth, multipv: 1 });
+    const r = await gradeEngine.analyze(fen, { depth, multipv: 2 });
     if (!r || !r.lines[1]) return null;
-    const sc = whiteScore(r.lines[1], fen.split(' ')[1]);
-    const v = { cp: sc.cp, mate: sc.mate, best: r.best || r.lines[1].pv[0], depth: r.lines[1].depth };
+    const stm = fen.split(' ')[1];
+    const sc = whiteScore(r.lines[1], stm);
+    const v = { cp: sc.cp, mate: sc.mate, best: r.best || r.lines[1].pv[0], depth: r.lines[1].depth, second: r.lines[2] ? whiteScore(r.lines[2], stm) : null };
     const old = evalCache.get(fen);
     if (!old || old.depth <= v.depth) evalCache.set(fen, v);
     return evalCache.get(fen);
@@ -1815,7 +1982,8 @@ const play = (() => {
         if (!before) continue;
         const after = await evalOf(q.fen, 14);
         if (!after) continue;
-        const res = gradeOf(before, after, q.uci, arr[k - 1].stm, q.over && q.over.reason === 'checkmate');
+        const res = SFA_grade.classify({ fenBefore: arr[k - 1].fen, fenAfter: q.fen, uci: q.uci, mover: arr[k - 1].stm, ply: k, before, after,
+          mates: !!(q.over && q.over.reason === 'checkmate'), prevGrade: k > 1 ? arr[k - 1].grade : null, prevUci: arr[k - 1].uci });
         q.grade = res.grade; q.acc = res.acc; q.bestBefore = before.best;
         if (ps.includes(q)) { renderBoard(); renderStatus(); renderMoves(); renderPlayers(); }
       }
@@ -1857,6 +2025,8 @@ const play = (() => {
 
   // ---------------- rendering
   function changed() { renderAll(); startLive(); }
+  $('plLines').addEventListener('mouseover', (e) => { const l = e.target.closest('[data-k]'); const k = l ? +l.dataset.k : 0; if (k !== plPreview) { plPreview = k; renderLines(); renderBoard(); } });
+  $('plLines').addEventListener('mouseleave', () => { if (plPreview) { plPreview = 0; renderLines(); renderBoard(); } });
   function renderAll() { renderPlayers(); renderBoard(); renderStatus(); renderLines(); renderScore(); renderMoves(); renderButtons(); }
 
   function showHelp() { const p = cur(); return opt.best && !(mode === 'bot' && p.stm !== userColor); }
@@ -1865,7 +2035,9 @@ const play = (() => {
     const arrows = [];
     let hint = null;
     const L = live && live.fen === p.fen ? live.lines : null;
-    if (L && L[1] && L[1].pv[0] && !p.over) {
+    if (plPreview && L && L[plPreview] && showHelp() && !p.over) {
+      arrows.push(...pvArrows(L[plPreview].pv, ARROW[plPreview - 1]));
+    } else if (L && L[1] && L[1].pv[0] && !p.over) {
       if (showHelp()) {
         for (let k = 3; k >= 2; k--) if (L[k] && L[k].pv[0] && L[k].pv[0] !== L[1].pv[0]) arrows.push({ uci: L[k].pv[0], color: ARROW[k - 1], opacity: 0.7, width: 13 });
         if (L[1].pv[1]) arrows.push({ uci: L[1].pv[1], color: '#e6e6e6', opacity: 0.5, width: 10, dashed: true });
@@ -1877,7 +2049,8 @@ const play = (() => {
       }
     }
     board.set({
-      fen: p.fen, flipped, lastMove: p.uci, arrows, hint,
+      fen: p.fen, flipped, lastMove: p.uci, arrows, hint: plPreview ? null : hint,
+      lastColor: opt.grade && p.grade && GRADES[p.grade] ? tint(GRADES[p.grade].color, 0.5) : null,
       check: checkSquare(p.fen),
       grade: opt.grade && p.grade && p.uci ? { sq: p.uci.slice(2, 4), grade: p.grade } : null
     });
@@ -1918,7 +2091,7 @@ const play = (() => {
       const l = L[k];
       if (!l) continue;
       const sc = whiteScore(l, p.stm);
-      h += `<div class="ln"><i class="sw" style="background:${ARROW[k - 1]}"></i><span class="chip sc ${whiteAhead(sc) ? 'w' : 'b'}">${fmt(sc)}</span><span class="pv">${pvHtml(p.fen, pvSan(p.fen, l.pv, 9))}</span></div>`;
+      h += `<div class="ln${plPreview === k ? ' hov' : ''}" data-k="${k}"><i class="sw" style="background:${ARROW[k - 1]}"></i><span class="chip sc ${whiteAhead(sc) ? 'w' : 'b'}">${fmt(sc)}</span><span class="pv">${pvHtml(p.fen, pvSan(p.fen, l.pv, 9))}</span></div>`;
     }
     $('plLines').innerHTML = h;
   }
@@ -1966,10 +2139,8 @@ const play = (() => {
     if (p.uci && opt.grade) {
       const prev = ps[ply - 1];
       if (p.grade) {
-        const g = GRADES[p.grade];
-        const bestSan = p.grade !== 'best' && p.bestBefore ? pvSan(prev.fen, [p.bestBefore], 1)[0] : null;
-        const who = mode === 'bot' ? (prev.stm === userColor ? 'Your move ' : botName() + "'s move ") : '';
-        h += `<div class="verdict pop"><i class="gi" style="background:${g.color};width:26px;height:26px;font-size:11px">${g.sym}</i><span>${who}<b>${esc(p.san)}</b> is ${p.grade === 'best' ? 'the' : /^[aeiou]/i.test(g.label) ? 'an' : 'a'} <b style="color:${g.color}">${g.label.toLowerCase()}${['best', 'excellent', 'good'].includes(p.grade) ? ' move' : ''}</b>${bestSan ? ` · best was <b>${esc(bestSan)}</b>` : ''}</span></div>`;
+        const who = mode === 'bot' ? (prev.stm === userColor ? 'Your move ' : esc(botName()) + "'s move ") : '';
+        h += verdictHtml(p, prev, who, p.bestBefore, 'pop');
       } else if ((p.tries || 0) < 2 || !p.tries) {
         h += `<div class="verdict pending"><span class="spin"></span><span>Checking <b>${esc(p.san)}</b>…</span></div>`;
       }
@@ -1985,7 +2156,7 @@ const play = (() => {
       if (k >= ps.length) return '<span></span>';
       const p = ps[k];
       const g = p.grade && opt.grade ? GRADES[p.grade] : null;
-      return `<span class="mv${k === ply ? ' cur' : ''}" data-ply="${k}">${g ? `<i class="gi" style="background:${g.color}">${g.sym}</i>` : ''}${esc(p.san)}</span>`;
+      return `<span class="mv${k === ply ? ' cur' : ''}${g ? ' g-' + p.grade : ''}" data-ply="${k}">${g ? gIcon(p.grade, 16) : ''}<span class="san">${figSan(p.san, ps[k - 1].stm)}</span></span>`;
     };
     if (ps.length === 1) html = '<div class="empty" style="padding:10px 12px">No moves yet. Drag a piece to start.</div>';
     else {

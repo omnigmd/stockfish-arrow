@@ -1,4 +1,4 @@
-// Stockfish Arrow v4 — content script
+// Stockfish Arrow v5 — content script
 // Reads the board on Chess.com / Lichess, works out the exact position, asks Stockfish for the best
 // moves, and draws arrows, an eval bar, a lines panel, move grades and threats.
 
@@ -31,14 +31,9 @@
     reply: '#e6e6e6',
     threat: '#fa412d'
   };
-  const GRADES = {
-    best: { label: 'Best move', sym: '★', color: '#81b64c' },
-    excellent: { label: 'Excellent', sym: '!', color: '#96bc4b' },
-    good: { label: 'Good', sym: '✓', color: '#96af8b' },
-    inaccuracy: { label: 'Inaccuracy', sym: '?!', color: '#f7c631' },
-    mistake: { label: 'Mistake', sym: '?', color: '#ffa459' },
-    blunder: { label: 'Blunder', sym: '??', color: '#fa412d' }
-  };
+  // Chess.com-style move labels and icons live in lib/grade.js (shared with the website)
+  const G = globalThis.SFA_grade;
+  const GRADES = G.GRADES;
 
   let settings = { ...DEFAULTS };
   let panelPos = null; // {x, y} if the user dragged the panel
@@ -81,7 +76,11 @@
   let searchDone = false;
 
   // Memory between positions
-  const evalCache = new Map(); // fenKey -> { depth, whiteCp, best }
+  const evalCache = new Map(); // fenKey -> { depth, whiteCp, whiteMate, best, second }
+  const gradeCache = new Map(); // fenKey of the position after a move -> grade (for "Miss" detection)
+  let lastSig = ''; // board signature, so an unchanged board isn't re-resolved 5x a second
+  let preview = 0; // panel line being hovered (draws its moves as numbered arrows)
+  let lastOpening = null;
   let lastExactFen = null; // last FEN we were certain about (for move-diff detection)
   let moveListKey = '';
   let moveListPositions = null; // [{ fen, uci, san }] for the replayed move list
@@ -134,6 +133,7 @@
   const isWhite = (p) => p && p === p.toUpperCase();
   const fenKey = (fen) => fen.split(' ').slice(0, 4).join(' ');
   const placementOf = (fen) => fen.split(' ')[0];
+  const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function winPct(whiteCp, mate, forWhite) {
     let w;
@@ -441,23 +441,38 @@
     return { fen, prevFen: null, lastUci: null, lastSan: null, exact: false, source: 'board' };
   }
 
-  // ------------------------------------------------------------------ overlay (arrows + eval bar)
+  // ------------------------------------------------------------------ overlay (eval bar) + in-board arrow layer
   const overlay = document.createElement('div');
   overlay.id = 'sfa-overlay';
-  overlay.innerHTML =
-    '<div class="sfa-evalbar"><div class="sfa-evalfill"></div><span class="sfa-evaltext"></span></div>' +
-    '<svg viewBox="0 0 800 800" preserveAspectRatio="none">' +
-    '<defs><filter id="sfa-shadow" x="-20%" y="-20%" width="140%" height="140%">' +
-    '<feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity="0.35"/></filter></defs>' +
-    '<g class="sfa-arrows"></g><g class="sfa-icons"></g></svg>';
+  overlay.innerHTML = '<div class="sfa-evalbar"><div class="sfa-evalfill"></div><span class="sfa-evaltext"></span></div>';
   document.documentElement.appendChild(overlay);
-  const arrowLayer = overlay.querySelector('.sfa-arrows');
-  const iconLayer = overlay.querySelector('.sfa-icons');
   const evalBar = overlay.querySelector('.sfa-evalbar');
   const evalFill = overlay.querySelector('.sfa-evalfill');
   const evalText = overlay.querySelector('.sfa-evaltext');
-  let lastArrowHtml = '';
-  let lastIconHtml = '';
+
+  // Arrows and grade icons are drawn INSIDE the board element, so they scroll with it and
+  // never float over the site's menus, dialogs or popups.
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const boardSvg = document.createElementNS(SVGNS, 'svg');
+  boardSvg.setAttribute('class', 'sfa-boardsvg');
+  boardSvg.setAttribute('viewBox', '0 0 800 800');
+  boardSvg.setAttribute('preserveAspectRatio', 'none');
+  boardSvg.innerHTML =
+    '<defs><filter id="sfa-shadow" x="-20%" y="-20%" width="140%" height="140%">' +
+    '<feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#000" flood-opacity="0.32"/></filter></defs>' +
+    '<g class="sfa-arrows"></g><g class="sfa-icons"></g>';
+  const arrowLayer = boardSvg.querySelector('.sfa-arrows');
+  const iconLayer = boardSvg.querySelector('.sfa-icons');
+  let arrowSig = '';
+  let arrowKeys = new Set();
+  let lastIconKey = '';
+  function ensureBoardSvg() {
+    if (!boardEl) return false;
+    if (boardSvg.parentNode !== boardEl || boardEl.lastElementChild !== boardSvg) {
+      try { boardEl.appendChild(boardSvg); } catch (_) { return false; }
+    }
+    return true;
+  }
 
   // Square highlights go INSIDE the board, underneath the pieces, so the piece itself stays crisp.
   const hintLayer = document.createElement('div');
@@ -512,13 +527,22 @@
     </div>
     <div class="sfa-body">
       <div class="sfa-meta"></div>
+      <div class="sfa-grade"></div>
       <div class="sfa-lines"></div>
       <div class="sfa-threat"></div>
-      <div class="sfa-grade"></div>
+      <div class="sfa-opening"></div>
       <div class="sfa-foot"></div>
     </div>`;
   document.documentElement.appendChild(panel);
   const $p = (s) => panel.querySelector(s);
+
+  // hover a line to see its moves as numbered arrows
+  $p('.sfa-lines').addEventListener('mouseover', (e) => {
+    const l = e.target.closest('[data-k]');
+    const k = l ? +l.dataset.k : 0;
+    if (k !== preview) { preview = k; scheduleRender(); }
+  });
+  $p('.sfa-lines').addEventListener('mouseleave', () => { if (preview) { preview = 0; scheduleRender(); } });
 
   $p('.sfa-collapse').addEventListener('click', () => {
     panelCollapsed = !panelCollapsed;
@@ -563,9 +587,11 @@
       x = panelPos.x; y = panelPos.y;
     } else if (boardEl) {
       const r = boardEl.getBoundingClientRect();
-      x = r.right + 30;
-      y = r.top;
-      if (x + w > innerWidth - 8) x = Math.max(8, r.left - w - 34);
+      // Prefer the free space left of the board (Chess.com's move list lives on the right);
+      // otherwise sit to the right; otherwise tuck into the bottom-right corner.
+      if (r.left - w - 44 >= 150) { x = r.left - w - 44; y = r.top; }
+      else if (r.right + 30 + w <= innerWidth - 8) { x = r.right + 30; y = r.top; }
+      else { x = innerWidth - w - 16; y = innerHeight - h - 16; }
     } else {
       x = innerWidth - w - 16; y = 80;
     }
@@ -583,9 +609,11 @@
       overlay.style.display = 'none';
       panel.style.display = 'none';
       hintLayer.style.display = 'none';
+      boardSvg.style.display = 'none';
       return;
     }
     hintLayer.style.display = '';
+    boardSvg.style.display = '';
     overlay.style.display = 'block';
     overlay.style.left = r.left + 'px';
     overlay.style.top = r.top + 'px';
@@ -608,125 +636,116 @@
   const P = (pt) => pt[0].toFixed(1) + ',' + pt[1].toFixed(1);
 
   // One solid shape (shaft + head joined), like Chess.com's arrows. Knight moves bend into an L.
-  function arrowSvg(move, color, opacity, width, opts = {}) {
+  function arrowGeom(move, width) {
     const from = move.slice(0, 2), to = move.slice(2, 4);
-    const A = squareCenter(from);
-    const B = squareCenter(to);
+    const A = squareCenter(from), B = squareCenter(to);
     const df = Math.abs(FILES.indexOf(from[0]) - FILES.indexOf(to[0]));
     const dr = Math.abs(+from[1] - +to[1]);
     const knight = (df === 1 && dr === 2) || (df === 2 && dr === 1);
-
-    const headLen = width * 2.05;
-    const headHalf = width * 1.45;
-    const half = width / 2;
-    const tailInset = 22; // start a little away from the piece's centre
-    const tipInset = 6;
-
-    let pts = knight
-      ? [A, Math.abs(B[0] - A[0]) > Math.abs(B[1] - A[1]) ? [B[0], A[1]] : [A[0], B[1]], B]
-      : [A, B];
-
-    // direction of the last segment (into the target square)
+    const headLen = width * 2.15, headHalf = width * 1.5, half = width / 2;
+    const pts = knight ? [A, Math.abs(B[0] - A[0]) > Math.abs(B[1] - A[1]) ? [B[0], A[1]] : [A[0], B[1]], B] : [A, B];
     const L = pts[pts.length - 2];
     const ll = Math.hypot(B[0] - L[0], B[1] - L[1]) || 1;
-    const u = [(B[0] - L[0]) / ll, (B[1] - L[1]) / ll];
-    const n = [-u[1], u[0]];
-    const tip = [B[0] - u[0] * tipInset, B[1] - u[1] * tipInset];
+    const u = [(B[0] - L[0]) / ll, (B[1] - L[1]) / ll], n = [-u[1], u[0]];
+    const tip = [B[0] - u[0] * 8, B[1] - u[1] * 8];
     const base = [tip[0] - u[0] * headLen, tip[1] - u[1] * headLen];
-
-    // tail start
-    const F = pts[1];
-    const fl = Math.hypot(F[0] - A[0], F[1] - A[1]) || 1;
-    const v = [(F[0] - A[0]) / fl, (F[1] - A[1]) / fl];
-    const tail = [A[0] + v[0] * tailInset, A[1] + v[1] * tailInset];
-    const vn = [-v[1], v[0]];
-
-    const cls = 'sfa-arrow' + (opts.cls ? ' ' + opts.cls : '');
-    const origin = `transform-origin:${tail[0].toFixed(1)}px ${tail[1].toFixed(1)}px`;
-    const head = [
-      [base[0] + n[0] * headHalf, base[1] + n[1] * headHalf],
-      tip,
-      [base[0] - n[0] * headHalf, base[1] - n[1] * headHalf]
-    ];
-
-    if (opts.dashed) {
-      const shaft = [tail].concat(knight ? [pts[1]] : []).concat([base]);
-      return (
-        `<g class="${cls}" opacity="${opacity}" style="${origin}">` +
-        `<polyline points="${shaft.map(P).join(' ')}" fill="none" stroke="${color}" stroke-width="${width}" ` +
-        `stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${width * 1.3} ${width * 1.05}"/>` +
-        `<polygon points="${head.map(P).join(' ')}" fill="${color}" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>` +
-        `</g>`
-      );
-    }
-
+    const F = pts[1], fl = Math.hypot(F[0] - A[0], F[1] - A[1]) || 1;
+    const v = [(F[0] - A[0]) / fl, (F[1] - A[1]) / fl], vn = [-v[1], v[0]];
+    const tail = [A[0] + v[0] * 24, A[1] + v[1] * 24];
+    const head = [[base[0] + n[0] * headHalf, base[1] + n[1] * headHalf], tip, [base[0] - n[0] * headHalf, base[1] - n[1] * headHalf]];
     let outline;
     if (!knight) {
-      outline = [
-        [tail[0] + n[0] * half, tail[1] + n[1] * half],
-        [base[0] + n[0] * half, base[1] + n[1] * half],
-        head[0], head[1], head[2],
-        [base[0] - n[0] * half, base[1] - n[1] * half],
-        [tail[0] - n[0] * half, tail[1] - n[1] * half]
-      ];
+      outline = [[tail[0] + n[0] * half, tail[1] + n[1] * half], [base[0] + n[0] * half, base[1] + n[1] * half], head[0], head[1], head[2],
+        [base[0] - n[0] * half, base[1] - n[1] * half], [tail[0] - n[0] * half, tail[1] - n[1] * half]];
     } else {
-      // L shape: corner offsets follow the turn direction
       const C = pts[1];
-      // Left/right offset lines of the two legs meet at the corner (legs are perpendicular).
-      // offsets: one side of the first leg uses vn, of the second leg uses n
-      const p1a = [tail[0] + vn[0] * half, tail[1] + vn[1] * half];
-      const p1b = [tail[0] - vn[0] * half, tail[1] - vn[1] * half];
-      const cA = [C[0] + vn[0] * half + n[0] * half, C[1] + vn[1] * half + n[1] * half];
-      const cB = [C[0] - vn[0] * half - n[0] * half, C[1] - vn[1] * half - n[1] * half];
-      const b1 = [base[0] + n[0] * half, base[1] + n[1] * half];
-      const b2 = [base[0] - n[0] * half, base[1] - n[1] * half];
-      outline = [p1a, cA, b1, head[0], head[1], head[2], b2, cB, p1b];
+      outline = [[tail[0] + vn[0] * half, tail[1] + vn[1] * half], [C[0] + vn[0] * half + n[0] * half, C[1] + vn[1] * half + n[1] * half],
+        [base[0] + n[0] * half, base[1] + n[1] * half], head[0], head[1], head[2], [base[0] - n[0] * half, base[1] - n[1] * half],
+        [C[0] - vn[0] * half - n[0] * half, C[1] - vn[1] * half - n[1] * half], [tail[0] - vn[0] * half, tail[1] - vn[1] * half]];
     }
-    return (
-      `<g class="${cls}" opacity="${opacity}" style="${origin}">` +
-      `<polygon points="${outline.map(P).join(' ')}" fill="${color}" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"/>` +
-      `</g>`
-    );
+    return { outline, tail, base, head, knight, corner: pts[1], mid: knight ? pts[1] : [(tail[0] + base[0]) / 2, (tail[1] + base[1]) / 2] };
   }
 
-  function gradeIconSvg(square, grade) {
-    const g = GRADES[grade];
+  // a = { uci, color, opacity, width, dashed, num, cls }
+  function arrowSvg(a, keep) {
+    const w = a.width || 16;
+    const g = arrowGeom(a.uci, w);
+    const cls = 'sfa-arrow' + (a.cls ? ' ' + a.cls : '') + (keep ? ' sfa-keep' : '');
+    const origin = `transform-origin:${g.tail[0].toFixed(1)}px ${g.tail[1].toFixed(1)}px`;
+    let body;
+    if (a.dashed) {
+      const shaft = [g.tail].concat(g.knight ? [g.corner] : []).concat([g.base]);
+      body =
+        `<polyline points="${shaft.map(P).join(' ')}" fill="none" stroke="${a.color}" stroke-width="${w}" ` +
+        `stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${(w * 1.25).toFixed(1)} ${(w * 1.05).toFixed(1)}"/>` +
+        `<polygon points="${g.head.map(P).join(' ')}" fill="${a.color}" stroke="${a.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    } else {
+      body = `<polygon points="${g.outline.map(P).join(' ')}" fill="${a.color}" stroke="${a.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    }
+    if (a.num) {
+      const c = g.mid;
+      body +=
+        `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="15" fill="#262522" stroke="${a.color}" stroke-width="3.5"/>` +
+        `<text x="${c[0].toFixed(1)}" y="${(c[1] + 6.2).toFixed(1)}" text-anchor="middle" font-size="18" font-weight="900" fill="#fff" ` +
+        `font-family="-apple-system,'Segoe UI',Roboto,sans-serif">${a.num}</text>`;
+    }
+    return `<g class="${cls}" opacity="${a.opacity === undefined ? 0.8 : a.opacity}" style="${origin}" filter="url(#sfa-shadow)">${body}</g>`;
+  }
+
+  // Only re-draw when the set of arrows changes; arrows that stay keep still (no re-animation).
+  function setArrows(list) {
+    if (!ensureBoardSvg()) return;
+    const keys = list.map((a) => [a.uci, a.color, a.dashed ? 1 : 0, a.num || ''].join(':'));
+    const sig = keys.join('|') + '#' + list.map((a) => a.opacity + '/' + a.width).join(',') + (flipped ? 'F' : '');
+    if (sig === arrowSig) return;
+    arrowSig = sig;
+    let html = '';
+    list.forEach((a, i) => { html += arrowSvg(a, arrowKeys.has(keys[i])); });
+    arrowKeys = new Set(keys);
+    arrowLayer.innerHTML = html;
+  }
+
+  function setIcon(square, grade) {
+    if (!ensureBoardSvg()) return;
+    const key = square && grade ? square + grade + (flipped ? 'F' : '') : '';
+    if (key === lastIconKey) return;
+    lastIconKey = key;
+    if (!key) { iconLayer.innerHTML = ''; return; }
     const [cx, cy] = squareCenter(square);
-    const x = Math.min(cx + 38, 790), y = Math.max(cy - 38, 10);
-    const fs = g.sym.length > 1 ? 19 : 23;
-    return (
-      `<g class="sfa-grade-icon" style="transform-origin:${x}px ${y}px">` +
-      `<circle cx="${x}" cy="${y + 2.5}" r="20" fill="rgba(0,0,0,.35)"/>` +
-      `<circle cx="${x}" cy="${y}" r="20" fill="${g.color}" stroke="#fff" stroke-width="3"/>` +
-      `<text x="${x}" y="${y + fs * 0.36}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="#fff" ` +
-      `font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">${g.sym}</text></g>`
-    );
+    const x = Math.min(cx + 36, 778), y = Math.max(cy - 36, 22);
+    iconLayer.innerHTML = `<g class="sfa-grade-icon" style="transform-origin:${x}px ${y}px">${G.iconInner(grade, x, y, 21)}</g>`;
   }
 
-  // ------------------------------------------------------------------ move grading
+  // Numbered arrows for the first moves of a line (while hovering it in the panel)
+  function pvArrows(pv, color) {
+    return (pv || []).slice(0, 4).map((u, i) => ({
+      uci: u, color: i % 2 ? ARROW.reply : color, opacity: i ? 0.78 : 0.9, width: i ? 12 : 16, num: i + 1, dashed: i % 2 === 1
+    })).reverse();
+  }
+
+  // ------------------------------------------------------------------ move grading (Chess.com labels)
   function gradeLastMove() {
     if (!settings.grade || !pos || !pos.prevFen || !pos.lastUci) return null;
     const before = evalCache.get(fenKey(pos.prevFen));
     const nowLine = lines[1];
     if (!before || before.depth < 8 || !nowLine || nowLine.depth < 8) return null;
-
     const mover = pos.prevFen.split(' ')[1];
-    const after = whiteScore(nowLine, pos.stm);
-    const wb = winPct(before.whiteCp, before.whiteMate, mover === 'w');
-    const wa = winPct(after.cp, after.mate, mover === 'w');
-    const loss = wb - wa;
-
-    let grade;
-    if (pos.lastUci === before.best) grade = 'best';
-    else if (loss < 2) grade = 'excellent';
-    else if (loss < 5) grade = 'good';
-    else if (loss < 10) grade = 'inaccuracy';
-    else if (loss < 20) grade = 'mistake';
-    else grade = 'blunder';
-
+    const r = G.classify({
+      fenBefore: pos.prevFen,
+      fenAfter: pos.fen,
+      uci: pos.lastUci,
+      mover,
+      before: { cp: before.whiteCp, mate: before.whiteMate, best: before.best, second: before.second || null },
+      after: whiteScore(nowLine, pos.stm),
+      prevGrade: gradeCache.get(fenKey(pos.prevFen)) || null,
+      ply: pos.ply
+    });
+    gradeCache.set(fenKey(pos.fen), r.grade);
+    if (gradeCache.size > 3000) gradeCache.delete(gradeCache.keys().next().value);
     let bestSan = null;
-    if (grade !== 'best' && before.best) bestSan = pvToSan(pos.prevFen, [before.best], 1)[0] || before.best;
-    return { grade, loss, bestSan };
+    if (!G.GOOD.has(r.grade) && before.best && before.best !== pos.lastUci) bestSan = pvToSan(pos.prevFen, [before.best], 1)[0] || before.best;
+    const op = r.grade === 'book' && globalThis.SFA_opening ? globalThis.SFA_opening(pos.fen) : null;
+    return { grade: r.grade, loss: r.loss, bestSan, mover, opening: op };
   }
 
   // ------------------------------------------------------------------ render
@@ -748,24 +767,11 @@
     sans.forEach((s, i) => {
       if (white) out += `<span class="sfa-num">${moveNo}.</span>`;
       else if (i === 0) out += `<span class="sfa-num">${moveNo}...</span>`;
-      out += `<span class="sfa-san${i === 0 ? ' sfa-first' : ''}">${s}</span> `;
+      out += `<span class="sfa-san${i === 0 ? ' sfa-first' : ''}">${G.figurine(esc(s), white ? 'w' : 'b')}</span> `;
       if (!white) moveNo++;
       white = !white;
     });
     return out;
-  }
-
-  function setArrows(svg) {
-    if (svg !== lastArrowHtml) {
-      arrowLayer.innerHTML = svg;
-      lastArrowHtml = svg;
-    }
-  }
-  function setIcons(svg) {
-    if (svg !== lastIconHtml) {
-      iconLayer.innerHTML = svg;
-      lastIconHtml = svg;
-    }
   }
 
   function scoreChip(sc) {
@@ -773,10 +779,21 @@
     return `<span class="sfa-chip ${whiteAhead ? 'sfa-chip-w' : 'sfa-chip-b'}">${formatScore(sc)}</span>`;
   }
 
+  function gradeCard(graded, san) {
+    const g = GRADES[graded.grade];
+    const sub = graded.bestSan
+      ? `<div class="sfa-gsub">Best was <b class="sfa-bestmv">${G.figurine(esc(graded.bestSan), graded.mover)}</b></div>`
+      : graded.opening ? `<div class="sfa-gsub">${esc(graded.opening.name)}</div>` : '';
+    return (
+      `<div class="sfa-gcard" style="--gc:${g.color}">${G.iconSvg(graded.grade, 30)}` +
+      `<div class="sfa-gtxt"><div class="sfa-gmain"><b>${G.figurine(esc(san || ''), graded.mover)}</b> <span style="color:${g.color}">${g.text}</span></div>${sub}</div></div>`
+    );
+  }
+
   function render() {
     if (!settings.enabled || !pos) {
-      setArrows('');
-      setIcons('');
+      setArrows([]);
+      setIcon(null, null);
       renderHints(null, null);
       evalBar.style.display = 'none';
       return;
@@ -790,28 +807,26 @@
     const best = lines[1];
 
     // arrows
-    let svg = '';
-    if (!hideArrows) {
+    const list = [];
+    if (!hideArrows && preview && lines[preview]) {
+      list.push(...pvArrows(lines[preview].pv, ARROW.lines[preview - 1] || ARROW.lines[2]));
+    } else if (!hideArrows) {
       if (settings.threat && threat && threat.pv[0]) {
-        svg += arrowSvg(threat.pv[0], ARROW.threat, 0.8, 13, { dashed: true, cls: 'sfa-arrow-threat' });
+        list.push({ uci: threat.pv[0], color: ARROW.threat, opacity: 0.8, width: 13, dashed: true, cls: 'sfa-arrow-threat' });
       }
       const n = settings.multipv || 1;
       for (let k = n; k >= 2; k--) {
         const l = lines[k];
-        if (l && l.pv[0] && (!best || l.pv[0] !== best.pv[0])) {
-          svg += arrowSvg(l.pv[0], ARROW.lines[k - 1] || ARROW.lines[2], 0.72, 13);
-        }
+        if (l && l.pv[0] && (!best || l.pv[0] !== best.pv[0])) list.push({ uci: l.pv[0], color: ARROW.lines[k - 1] || ARROW.lines[2], opacity: 0.72, width: 13 });
       }
-      if (settings.followup && best && best.pv[1]) {
-        svg += arrowSvg(best.pv[1], ARROW.reply, 0.55, 10, { dashed: true });
-      }
-      if (best && best.pv[0]) svg += arrowSvg(best.pv[0], ARROW.lines[0], 0.85, 19, { cls: 'sfa-arrow-best' });
+      if (settings.followup && best && best.pv[1]) list.push({ uci: best.pv[1], color: ARROW.reply, opacity: 0.55, width: 10, dashed: true });
+      if (best && best.pv[0]) list.push({ uci: best.pv[0], color: ARROW.lines[0], opacity: 0.85, width: 18, cls: 'sfa-arrow-best' });
     }
-    setArrows(svg);
-    setIcons(graded && pos.lastUci ? gradeIconSvg(pos.lastUci.slice(2, 4), graded.grade) : '');
+    setArrows(list);
+    setIcon(graded && pos.lastUci ? pos.lastUci.slice(2, 4) : null, graded ? graded.grade : null);
     renderHints(
-      !hideArrows && settings.highlight && best ? best.pv[0] : null,
-      !hideArrows && settings.highlight && settings.threat && threat ? threat.pv[0] : null
+      !hideArrows && !preview && settings.highlight && best ? best.pv[0] : null,
+      !hideArrows && !preview && settings.highlight && settings.threat && threat ? threat.pv[0] : null
     );
 
     // eval bar
@@ -844,11 +859,26 @@
       head.className = 'sfa-headscore';
     }
 
+    // keep showing the last opening reached, like Chess.com does once a game leaves theory
+    let op = globalThis.SFA_opening ? globalThis.SFA_opening(pos.fen) : null;
+    if (op) lastOpening = { op, ply: pos.ply };
+    else if (lastOpening && pos.ply >= lastOpening.ply && pos.ply - lastOpening.ply < 60) op = lastOpening.op;
+    else lastOpening = null;
     const depthTxt = best ? `Depth ${best.depth}` : 'Thinking';
     const nps = best && best.nps ? `${best.nps >= 1e6 ? (best.nps / 1e6).toFixed(1) + 'M' : Math.round(best.nps / 1000) + 'k'} n/s` : '';
     $p('.sfa-meta').innerHTML =
       `<span class="sfa-turn"><i class="sfa-turn-dot sfa-turn-${stm}"></i>${stm === 'w' ? 'White' : 'Black'} to move</span>` +
       `<span class="sfa-depth">${searchDone ? '' : '<i class="sfa-spin"></i>'}${depthTxt}${nps ? ' · ' + nps : ''}</span>`;
+    const opEl = $p('.sfa-opening');
+    if (op) { opEl.style.display = 'flex'; opEl.innerHTML = `${G.iconSvg('book', 16)}<span><b>${esc(op.eco)}</b> ${esc(op.name)}</span>`; }
+    else opEl.style.display = 'none';
+
+    if (graded) {
+      $p('.sfa-grade').style.display = 'block';
+      $p('.sfa-grade').innerHTML = gradeCard(graded, pos.lastSan);
+    } else {
+      $p('.sfa-grade').style.display = 'none';
+    }
 
     let rows = '';
     const n = settings.multipv || 1;
@@ -856,45 +886,34 @@
       const l = lines[k];
       if (!l) continue;
       rows +=
-        `<div class="sfa-line"><i class="sfa-swatch" style="background:${ARROW.lines[k - 1]}"></i>` +
+        `<div class="sfa-line${preview === k ? ' sfa-hov' : ''}" data-k="${k}"><i class="sfa-swatch" style="background:${ARROW.lines[k - 1]}"></i>` +
         scoreChip(whiteScore(l, stm)) +
         `<span class="sfa-pv">${formatPv(pos.fen, l.san)}</span></div>`;
     }
     if (hidden) rows = `<div class="sfa-wait">Hint mode: press <b>H</b> to show the best move.</div>`;
     else if (hideArrows) rows = `<div class="sfa-wait">Opponent to move. Arrows show on your turn.</div>` + rows;
-    $p('.sfa-lines').innerHTML = rows || '<div class="sfa-wait">Analyzing…</div>';
+    $p('.sfa-lines').innerHTML = rows || '<div class="sfa-wait"><i class="sfa-spin"></i>Analyzing…</div>';
 
     if (settings.threat && threat && threat.san && threat.san.length) {
       $p('.sfa-threat').style.display = 'flex';
+      const tc = stm === 'w' ? 'b' : 'w';
       $p('.sfa-threat').innerHTML =
-        `<span class="sfa-tag">Threat</span><span class="sfa-pv">${threat.san.slice(0, 4).join(' ')}</span>`;
+        `<span class="sfa-tag">Threat</span><span class="sfa-pv">${threat.san.slice(0, 4).map((x, i) => G.figurine(esc(x), i % 2 ? stm : tc)).join(' ')}</span>`;
     } else {
       $p('.sfa-threat').style.display = 'none';
-    }
-
-    if (graded) {
-      const g = GRADES[graded.grade];
-      $p('.sfa-grade').style.display = 'block';
-      $p('.sfa-grade').innerHTML =
-        `<div class="sfa-grow"><span class="sfa-gicon" style="background:${g.color}">${g.sym}</span>` +
-        `<span><b>${pos.lastSan || ''}</b> is ${/^[aeiou]/i.test(g.label) ? 'an' : 'a'} ` +
-        `<b style="color:${g.color}">${g.label.toLowerCase()}</b></span></div>` +
-        (graded.bestSan
-          ? `<div class="sfa-grow sfa-grow-best"><span class="sfa-gicon" style="background:${GRADES.best.color}">${GRADES.best.sym}</span>` +
-            `<span><b>${graded.bestSan}</b> is best</span></div>`
-          : '');
-    } else {
-      $p('.sfa-grade').style.display = 'none';
     }
 
     $p('.sfa-foot').textContent = (engineLabel || 'Stockfish 19') + (pos.exact ? '' : ' · position guessed from board');
   }
 
   function renderGameOver() {
-    setArrows('');
-    setIcons('');
+    setArrows([]);
     renderHints(null, null);
     const winner = pos.over === 'checkmate' ? (pos.stm === 'w' ? 'b' : 'w') : null;
+    // the mating move is the best move there is
+    const mateGrade = pos.over === 'checkmate' && pos.lastUci && settings.grade
+      ? { grade: 'best', bestSan: null, mover: winner, opening: null } : null;
+    setIcon(mateGrade ? pos.lastUci.slice(2, 4) : null, mateGrade ? 'best' : null);
     if (settings.evalBar) {
       evalBar.style.display = 'block';
       evalBar.classList.toggle('sfa-flip', flipped);
@@ -907,17 +926,23 @@
     }
     if (!settings.panel) return;
     panel.classList.toggle('sfa-collapsed', panelCollapsed);
+    $p('.sfa-collapse').textContent = panelCollapsed ? '+' : '–';
     const head = $p('.sfa-headscore');
     head.textContent = winner ? (winner === 'w' ? '1-0' : '0-1') : '½-½';
     head.className = 'sfa-headscore ' + (winner === 'b' ? 'sfa-chip-b' : 'sfa-chip-w');
     $p('.sfa-meta').innerHTML = '';
+    $p('.sfa-opening').style.display = 'none';
     const text =
       pos.over === 'checkmate'
-        ? `Checkmate. ${winner === 'w' ? 'White' : 'Black'} wins.`
-        : pos.over === 'stalemate' ? 'Stalemate. Draw.' : 'Draw by insufficient material.';
-    $p('.sfa-lines').innerHTML = `<div class="sfa-over">${text}</div>`;
+        ? `${winner === 'w' ? 'White' : 'Black'} wins by checkmate`
+        : pos.over === 'stalemate' ? 'Draw by stalemate' : 'Draw by insufficient material';
+    $p('.sfa-lines').innerHTML =
+      `<div class="sfa-over"><div class="sfa-over-t">${winner ? (winner === 'w' ? 'White' : 'Black') + ' won' : 'Draw'}</div><div class="sfa-over-s">${text}</div></div>`;
     $p('.sfa-threat').style.display = 'none';
-    $p('.sfa-grade').style.display = 'none';
+    if (mateGrade && pos.lastSan) {
+      $p('.sfa-grade').style.display = 'block';
+      $p('.sfa-grade').innerHTML = gradeCard(mateGrade, pos.lastSan);
+    } else $p('.sfa-grade').style.display = 'none';
     $p('.sfa-foot').textContent = engineLabel || 'Stockfish 19';
   }
 
@@ -935,9 +960,12 @@
         const key = fenKey(pos.fen);
         const old = evalCache.get(key);
         if (!old || old.depth <= l.depth) {
-          evalCache.set(key, { depth: l.depth, whiteCp: sc.cp || 0, whiteMate: sc.mate, best: l.pv[0] });
+          evalCache.set(key, { depth: l.depth, whiteCp: sc.cp || 0, whiteMate: sc.mate, best: l.pv[0], second: old && old.depth === l.depth ? old.second : null });
           if (evalCache.size > 3000) evalCache.delete(evalCache.keys().next().value);
         }
+      } else if (msg.multipv === 2) {
+        const e = evalCache.get(fenKey(pos.fen));
+        if (e && Math.abs(e.depth - l.depth) <= 1) e.second = whiteScore(l, pos.stm);
       }
       scheduleRender();
     } else if (msg.type === 'engine-threat') {
@@ -1001,12 +1029,16 @@
     const state = SITE === 'lichess' ? readLichess(board) : readChessCom(board);
     if (!state) return;
     flipped = state.flipped;
+    const sig = gridToPlacement(state.grid) + (state.flipped ? 'F' : '') + (state.lastTo ? state.lastTo.join('') : '');
+    if (sig === lastSig && pos && !force) return; // nothing moved: skip move-list parsing and replay
+    lastSig = sig;
 
     const next = resolvePosition(state);
     if (!next) return;
     if (pos && next.fen === pos.fen && !force) return;
 
     next.stm = next.fen.split(' ')[1];
+    { const f = next.fen.split(' '); next.ply = ((+f[5] || 1) - 1) * 2 + (f[1] === 'b' ? 1 : 0); }
     if (next.exact) lastExactFen = next.fen;
     try {
       const g = new Chess(next.fen);
@@ -1016,6 +1048,7 @@
     } catch (_) {}
     pos = next;
     hintShown = false;
+    preview = 0;
     lines = {};
     threat = null;
     searchDone = false;

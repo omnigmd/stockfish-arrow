@@ -1,9 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Stockfish Arrow",
-  "version": "4.0.0",
-  "description": "Stockfish 19 analysis for analysis boards and games against the computer: best-move arrows, eval bar, top lines, move grades, threats and hint mode. Pauses itself in games against people.",
-  "permissions": ["storage", "offscreen"],
+  "version": "5.0.0",
+  "description": "Stockfish 19 analysis for analysis boards and games against the computer: best-move arrows, eval bar, top lines, Chess.com-style move labels, opening names, threats and hint mode. Pauses itself in games against people.",
+  "permissions": [
+    "storage",
+    "offscreen"
+  ],
   "background": {
     "service_worker": "background.js"
   },
@@ -23,15 +26,30 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://www.chess.com/*", "https://chess.com/*", "https://lichess.org/*"],
-      "js": ["lib/chess.js", "content.js"],
-      "css": ["content.css"],
+      "matches": [
+        "https://www.chess.com/*",
+        "https://chess.com/*",
+        "https://lichess.org/*"
+      ],
+      "js": [
+        "lib/chess.js",
+        "lib/openings.js",
+        "lib/grade.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
       "run_at": "document_idle",
       "all_frames": false
     }
   ],
-  "cross_origin_embedder_policy": { "value": "require-corp" },
-  "cross_origin_opener_policy": { "value": "same-origin" },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  },
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   }
