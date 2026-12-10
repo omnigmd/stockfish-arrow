@@ -642,6 +642,21 @@
     if (mate || check) for (const row of after.board()) for (const c of row) if (c && c.type === 'k' && c.color === after.turn()) king = c.square;
     const capSq = m.captured ? (m.flags.includes('e') ? m.to[0] + m.from[1] : m.to) : null;
     const capSide = m.color === 'w' ? 'b' : 'w';
+    // light trail along the moved piece's path (knights take their L)
+    if (vfx && VFX.trail) {
+      const col = m.color === 'w' ? '#bfe3ff' : '#ffc98a';
+      const a = at(m.from), b = at(m.to);
+      let path = [a, b];
+      if (m.piece === 'n') {
+        const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]);
+        path = [a, dx > dy ? [b[0], a[1]] : [a[0], b[1]], b];
+      }
+      VFX.trail(path, col);
+      if (m.flags.includes('k') || m.flags.includes('q')) {
+        const r = m.from[1], k = m.flags.includes('k');
+        VFX.trail([at((k ? 'h' : 'a') + r), at((k ? 'f' : 'd') + r)], col);
+      }
+    }
     const bigCap = m.captured === 'q' || m.captured === 'r';
     if (capSq) {
       if (vfx) { const [x, y] = at(capSq); VFX.capture(x, y, capSide, { big: bigCap }); }

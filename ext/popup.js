@@ -68,13 +68,14 @@ chrome.storage.sync.get(DEFAULTS, (s) => {
   for (const k in SELECTS) $(k).value = String(s[k]);
   setDepth(s.depth);
   setSwatch(s.bestColor);
-  $("fxVol").value = s.fxVol ?? 70;
+  setVol(s.fxVol ?? 70);
 });
 
 for (const k of SWITCHES) $(k).addEventListener('change', (e) => save({ [k]: e.target.checked }));
 for (const k in SELECTS) $(k).addEventListener('change', (e) => save({ [k]: SELECTS[k](e.target.value) }));
 $('depth').addEventListener('change', (e) => save({ depth: +e.target.value }));
-$('fxVol').addEventListener('input', (e) => save({ fxVol: +e.target.value }));
+function setVol(v) { const el = $('fxVol'); el.value = v; el.style.setProperty('--p', v + '%'); $('fxVolOut').textContent = v; }
+$('fxVol').addEventListener('input', (e) => { setVol(+e.target.value); save({ fxVol: +e.target.value }); });
 $('bestColor').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b) save({ bestColor: b.dataset.c });

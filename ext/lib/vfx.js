@@ -68,6 +68,24 @@
   let canvas = null, ctx = null, host = null, dpr = 1, px = 1;
   let parts = [], fx = [], raf = 0, last = 0, timeScale = 1, slowUntil = 0;
   let shakeAmp = 0, shakeT = 0;
+  // bloom: the frame is copied to a quarter-size canvas, blurred, and added back on top,
+  // so every bright thing gets a soft cinematic halo
+  let bloom = null, bctx = null;
+  function bloomPass(W, H) {
+    if (!bloom) { bloom = document.createElement('canvas'); bctx = bloom.getContext('2d'); }
+    const bw = Math.max(1, W >> 2), bh = Math.max(1, H >> 2);
+    if (bloom.width !== bw || bloom.height !== bh) { bloom.width = bw; bloom.height = bh; }
+    bctx.globalCompositeOperation = 'copy';
+    bctx.filter = 'blur(3px)';
+    bctx.drawImage(canvas, 0, 0, bw, bh);
+    bctx.filter = 'none';
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.5;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bloom, 0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
 
   function attach(boardEl) {
     if (!boardEl) return false;
@@ -129,6 +147,7 @@
 
     // full-screen style effects (vignette, rays, flashes) draw first, under the particles
     fx = fx.filter((e) => (e.t += dt) < e.life);
+    fx.sort((a, b) => (a.z || 0) - (b.z || 0));
     for (const e of fx) {
       if (e.clip) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, U, U); ctx.clip(); e.draw(e, e.t / e.life); ctx.restore(); }
       else e.draw(e, e.t / e.life);
@@ -151,6 +170,9 @@
       next.push(p);
     }
     parts = next.concat(parts);
+
+    if (!reduced() && (parts.length || fx.length)) bloomPass(W, H);
+    ctx.globalCompositeOperation = 'source-over';
 
     // screen shake: move the whole board a few pixels, decaying fast
     if (shakeAmp > 0.05 && host) {
@@ -363,6 +385,8 @@
     flash(x, y, 120 * big, hot, 0.32, 0.9);
     flash(x, y, 60 * big, '#ffffff', 0.16, 1);
     squareGlow(x, y, hot, 0.5, 0.45);
+    scorch(x, y);
+    streak(x, y, 220 * big, hot, 0.45, 0.8);
     if (reduced()) { start(); return; }
     shockwave(x, y, 135 * big, hot, 0.5, 8);
     shockwave(x, y, 90 * big, '#ffffff', 0.35, 4, 0.04);
@@ -429,6 +453,7 @@
     });
     flash(x, y, 110, gold, 0.6, 1);
     shockwave(x, y, 120, gold, 0.6, 7);
+    streak(x, y, 300, gold, 0.8, 0.9);
     if (!reduced()) {
       for (let i = 0; i < 28; i++) addPart({ kind: 'star', x: x + rnd(-36, 36), y: y + rnd(-30, 40), vx: rnd(-15, 15), vy: rnd(-180, -60), drag: 0.97, r: rnd(2.5, 5), c: i % 3 ? gold : '#ffffff', life: rnd(0.7, 1.3), rot: rnd(0, 1), a: 1, delay: rnd(0, 0.4) });
     }
@@ -439,7 +464,9 @@
     const teal = '#26c2a3';
     flash(x, y, 150, teal, 0.6, 1);
     shockwave(x, y, 160, teal, 0.7, 8);
-    shockwave(x, y, 110, '#ffffff', 0.5, 4, 0.1);
+    chromaWave(x, y, 110, 0.55, 4, 0.1);
+    streak(x, y, 420, teal, 0.9, 0.9);
+    lensFlare(x, y, teal, 1.3);
     addFx(1.1, (e, k) => {
       // spinning starburst rays
       const a = Math.sin(k * Math.PI) * 0.55;
@@ -457,6 +484,112 @@
     if (!reduced()) {
       burstSparks(x, y, 30, [teal, '#9ff5e2', '#ffffff'], 200, 520, { g: 120 });
       for (let i = 0; i < 16; i++) addPart({ kind: 'star', x: x + rnd(-90, 90), y: y + rnd(-90, 90), r: rnd(2.5, 5), c: i % 2 ? teal : '#ffffff', life: rnd(0.5, 1), rot: rnd(0, 1), a: 1, delay: rnd(0, 0.5) });
+    }
+    start();
+  };
+
+
+  // ------------------------------------------------------------ cinematic extras
+  // anamorphic lens streak: the long thin horizontal flare from film lenses
+  function streak(x, y, len, color, life = 0.5, a = 0.9, delay = 0) {
+    addFx(life + delay, (e) => {
+      const t = e.t - delay;
+      if (t < 0) return;
+      const k = t / life, f = Math.sin(Math.min(k * 3, 1) * Math.PI / 2) * (1 - k);
+      const L = len * (0.4 + k * 0.8);
+      ctx.globalCompositeOperation = 'lighter';
+      for (const [h, m] of [[10, 0.25], [3.5, 0.6], [1.2, 1]]) {
+        const g = ctx.createLinearGradient(x - L, 0, x + L, 0);
+        g.addColorStop(0, rgba(color, 0));
+        g.addColorStop(0.5, rgba(m === 1 ? '#ffffff' : color, a * f * m));
+        g.addColorStop(1, rgba(color, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(x - L, y - h / 2, L * 2, h);
+      }
+    }, { z: 3 });
+  }
+  // lens flare ghosts: rings and hexagons strung along the line from the light through the centre
+  function lensFlare(x, y, color, life = 1.4, delay = 0) {
+    const ghosts = [[-0.35, 26, 0.18], [0.25, 14, 0.25], [0.55, 40, 0.12], [0.9, 20, 0.2], [1.3, 60, 0.08]];
+    addFx(life + delay, (e) => {
+      const t = e.t - delay;
+      if (t < 0) return;
+      const k = t / life, f = Math.sin(Math.min(k * 4, 1) * Math.PI / 2) * (1 - k) ;
+      const cx = U / 2, cy = U / 2, dx = cx - x, dy = cy - y;
+      ctx.globalCompositeOperation = 'lighter';
+      ghosts.forEach(([d, r, a], i) => {
+        const gx = cx + dx * d, gy = cy + dy * d;
+        ctx.fillStyle = rgba(i % 2 ? color : '#9fd8ff', a * f);
+        ctx.beginPath();
+        if (i % 2) { for (let j = 0; j < 6; j++) { const an = j / 6 * TAU + 0.3; j ? ctx.lineTo(gx + Math.cos(an) * r, gy + Math.sin(an) * r) : ctx.moveTo(gx + Math.cos(an) * r, gy + Math.sin(an) * r); } ctx.closePath(); }
+        else ctx.arc(gx, gy, r, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = rgba('#ffffff', a * f * 0.8);
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      });
+    }, { z: 3, clip: true });
+  }
+  // a shockwave split into red / cyan copies, like chromatic aberration in a camera lens
+  function chromaWave(x, y, r, life = 0.8, width = 7, delay = 0) {
+    shockwave(x - 3, y, r, '#ff3050', life, width, delay);
+    shockwave(x + 3, y, r, '#30e0ff', life, width, delay);
+    shockwave(x, y, r, '#ffffff', life, width * 0.6, delay);
+  }
+  // scorch: a burnt ring left on the square for a moment after a capture
+  function scorch(x, y, life = 2.6) {
+    addFx(life, (e, k) => {
+      const a = (k < 0.05 ? k / 0.05 : 1 - (k - 0.05) / 0.95) * 0.55;
+      const g = ctx.createRadialGradient(x, y, 18, x, y, 58);
+      g.addColorStop(0, 'rgba(20,10,0,0)');
+      g.addColorStop(0.55, `rgba(30,14,4,${a * 0.6})`);
+      g.addColorStop(0.8, `rgba(255,120,30,${a * 0.35 * (1 - k)})`); // glowing rim that cools
+      g.addColorStop(1, 'rgba(20,10,0,0)');
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = g;
+      ctx.fillRect(x - 60, y - 60, 120, 120);
+    }, { z: -1 });
+  }
+  // light trail that follows a moved piece's path, then fades; knights take their L-shaped path
+  api.trail = (pts, color = '#bfe3ff') => {
+    if (pts.length < 2) return;
+    let total = 0; const seg = [];
+    for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); total += d; }
+    const at = (dist) => {
+      for (let i = 0; i < seg.length; i++) {
+        if (dist <= seg[i] || i === seg.length - 1) { const f = Math.min(1, dist / seg[i]); return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]; }
+        dist -= seg[i];
+      }
+    };
+    const life = 0.75, drawT = 0.16;
+    addFx(life, (e) => {
+      const head = Math.min(1, e.t / drawT) * total;
+      const fade = e.t < drawT ? 1 : 1 - (e.t - drawT) / (life - drawT);
+      const tail = Math.max(0, head - total * (0.25 + 0.75 * Math.min(1, e.t / drawT)));
+      const N = 26;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      let prev = at(tail);
+      for (let i = 1; i <= N; i++) {
+        const d = tail + (head - tail) * (i / N), p = at(d), f = i / N;
+        for (const [w, a] of [[26, 0.08], [12, 0.22], [4, 0.9]]) {
+          ctx.strokeStyle = rgba(a > 0.5 ? '#ffffff' : color, a * f * fade);
+          ctx.lineWidth = w * (0.35 + 0.65 * f);
+          ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
+        }
+        prev = p;
+      }
+      if (e.t < drawT + 0.1) {
+        const [hx, hy] = at(head), s = 70 * fade;
+        ctx.globalAlpha = fade;
+        ctx.drawImage(glowSprite(rgba(color, 1), 64, 0.1), hx - s / 2, hy - s / 2, s, s);
+        ctx.globalAlpha = 1;
+      }
+    }, { z: 1 });
+    // a few motes shed along the way
+    if (!reduced()) for (let i = 0; i < 10; i++) {
+      const [mx, my] = at(Math.random() * total);
+      addPart({ kind: 'ember', x: mx + rnd(-6, 6), y: my + rnd(-6, 6), vx: rnd(-20, 20), vy: rnd(-40, -10), drag: 0.95, r: rnd(1, 1.8), c: color, life: rnd(0.4, 0.8), delay: rnd(0, 0.15), flicker: true });
     }
     start();
   };
@@ -494,7 +627,7 @@
     }, { clip: true });
     // 2) god rays turning slowly behind the king
     addFx(3.2, (e, k) => {
-      const a = Math.sin(Math.min(k * 1.4, 1) * Math.PI) * 0.32;
+      const a = Math.sin(Math.min(k * 1.4, 1) * Math.PI) * 0.22;
       ctx.globalCompositeOperation = 'lighter';
       ctx.save(); ctx.translate(x, y); ctx.rotate(e.t * 0.35);
       for (let i = 0; i < 16; i++) {
@@ -508,11 +641,14 @@
       ctx.restore();
     }, { clip: true });
     // 3) the impact on the king
-    flash(x, y, 220, gold, 0.8, 1);
-    flash(x, y, 90, '#ffffff', 0.35, 1);
+    flash(x, y, 170, gold, 0.55, 0.85);
+    flash(x, y, 80, '#ffffff', 0.25, 0.9);
     squareGlow(x, y, '#fa412d', 1.4, 0.5);
     shockwave(x, y, 360, gold, 1.0, 12);
-    shockwave(x, y, 300, '#ffffff', 0.8, 6, 0.12);
+    chromaWave(x, y, 300, 0.85, 6, 0.12);
+    streak(x, y, 700, gold, 1.4, 1);
+    streak(x, y, 380, '#9fd8ff', 1.0, 0.7, 0.1);
+    lensFlare(x, y, gold, 2.2, 0.05);
     shockwave(x, y, 420, '#fa412d', 1.2, 8, 0.25);
     if (reduced()) { start(); return; }
     burstSparks(x, y, 70, [gold, '#ffe9a8', '#ffffff', '#ff8a3d'], 300, 900, { life: rnd(0.6, 1), g: 300 });

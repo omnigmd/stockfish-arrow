@@ -234,7 +234,7 @@ body{padding-left:146px}
   </nav>
   <div class="side-cta">
     <a class="btn" href="#play">Analyze</a>
-    <a class="btn gray" href="#extension">Get v7.4</a>
+    <a class="btn gray" href="#extension">Get v7.5</a>
   </div>
   <div class="side-foot">Free · runs in your browser · Stockfish 19</div>
 </aside>
@@ -512,7 +512,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 </style>
 <main id="v-extension" class="view"><div class="wrap">
   <div class="page-head">
-    <h1>Stockfish Arrow <span class="vtag">v7.4</span> for Chrome</h1>
+    <h1>Stockfish Arrow <span class="vtag">v7.5</span> for Chrome</h1>
     <p>Stockfish 19 on Chess.com, Lichess and now any chess board in a tab, like Discord's Chess in the Park: best-move arrows that explain why each move is best, an eval bar, Game Review, puzzles made from your own mistakes, and an AI Coach you can ask anything. No extension needed for this site's own board.</p>
   </div>
 
@@ -555,7 +555,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
   </div>
 
   <div class="steps">
-    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow-v7.4.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
+    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow-v7.5.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
     <div class="step"><h3>Open Chrome's extensions page</h3><p>Type <code>chrome://extensions</code> in the address bar (websites aren't allowed to link there) and turn on <b>Developer mode</b> in the top right.</p>
       <div class="acts"><button class="btn small gray" data-copy="chrome://extensions">Copy chrome://extensions</button><span class="dlmsg" data-copied></span></div></div>
     <div class="step"><h3>Load the extension</h3><p>Click <b>Load unpacked</b> and pick the <b>inner</b> <code>stockfish-arrow</code> folder, the one with <code>manifest.json</code> inside.</p>
@@ -690,7 +690,14 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 <main id="v-changelog" class="view"><div class="wrap"><div class="cl">
   <h1>What's new</h1>
   <p>Every update to Stockfish Arrow and this site.</p>
-  <div class="rel new"><h2>v7.4 <span class="tag">Latest</span></h2><time>December 2026</time><ul>
+  <div class="rel new"><h2>v7.5 <span class="tag">Latest</span></h2><time>December 2026</time><ul>
+    <li><b>Film-style glow.</b> Every effect now goes through a bloom pass, so bright things get a soft halo like movie VFX.</li>
+    <li><b>Move trails.</b> Every move leaves a short light trail along the piece's path, cool blue for White and warm amber for Black. Knights trace their L.</li>
+    <li><b>Bigger captures.</b> A lens streak flares across the square, and a burnt ring with a cooling orange rim is left behind for a moment.</li>
+    <li><b>Checkmate and Brilliant moves.</b> Lens flares, chromatic split shockwaves and long anamorphic streaks.</li>
+    <li><b>Popup like Chess.com's settings.</b> Split into Board &amp; Pieces, Arrows, Effects and Sounds, with a Chess.com-style volume slider and matching labels. The panel's line-player buttons now match Chess.com's nav buttons.</li>
+  </ul></div>
+  <div class="rel"><h2>v7.4</h2><time>December 2026</time><ul>
     <li><b>Cinematic board effects.</b> A new particle engine draws over the board: captures send out hot sparks, tumbling shards, smoke, embers and a shockwave, and the board shakes. Checks pulse red around the king, castling slams down with dust, and promotions get a pillar of gold light.</li>
     <li><b>Checkmate finale.</b> A beat of slow motion, a vignette, turning god rays, layered shockwaves, fireworks and confetti cannons.</li>
     <li><b>Cinematic sounds.</b> New impact, check, castle, promotion and checkmate sounds made live in your browser, with stereo panning and reverb, layered on top of the site's own sounds. Adjust them with the Effects Volume slider or turn them off.</li>
@@ -2205,7 +2212,7 @@ async function buildAndSave(kind) {
       (m) => { bar.style.width = (50 + m.percent / 2) + '%'; });
     bar.style.width = '100%';
     msg.textContent = 'Confirm the download to save the file.';
-    await api.save({ filename: kind === 'full' ? 'stockfish-arrow-v7.4.zip' : 'stockfish-arrow-v7.4-lite.zip', data: blob });
+    await api.save({ filename: kind === 'full' ? 'stockfish-arrow-v7.5.zip' : 'stockfish-arrow-v7.5-lite.zip', data: blob });
     msg.textContent = 'Saved. Now follow the steps below.';
   } catch (e) {
     const code = e && e.code;
