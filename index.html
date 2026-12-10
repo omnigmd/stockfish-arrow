@@ -378,6 +378,13 @@ svg.board.interactive{cursor:pointer;touch-action:none}
 .promo-col button:hover{background:#ebecd0}
 .promo-col svg{display:block;width:100%;height:100%}
 .su textarea{height:70px}
+.opsel{position:relative}
+.opsel::after{content:"";position:absolute;right:14px;top:50%;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.opsel select{width:100%;appearance:none;-webkit-appearance:none;background:#3c3a37;color:#fff;border:0;border-radius:6px;padding:11px 36px 11px 12px;font:700 14px/1.2 inherit;font-family:inherit;cursor:pointer;box-shadow:0 3px 0 #1e1d1b;transition:background .12s}
+.opsel select:hover{background:#4b4847}
+.opsel select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.opsel optgroup{background:#262522;color:var(--dim);font-style:normal}
+.opsel option{background:#262522;color:#fff}
 details.su summary{cursor:pointer;font-weight:800;color:var(--muted);list-style:none}
 details.su summary::before{content:"▸ ";color:var(--green)}
 details.su[open] summary::before{content:"▾ "}
@@ -439,6 +446,11 @@ details.su[open] summary::before{content:"▾ "}
           <button class="btn small gray" id="plBack">↶ Undo</button>
           <button class="btn small gray" id="plNew">New game</button>
         </div>
+      </div>
+
+      <div class="rp-sec" id="openSec">
+        <div class="lbl"><span>Starting position</span><span class="hint" id="opInfo">Standard</span></div>
+        <div class="opsel"><select id="opPick" aria-label="Choose a starting opening"></select></div>
       </div>
 
       <div class="rp-sec">
@@ -682,6 +694,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
     <li><b>Chess.com theme sync</b>: your board, piece set, square colours, highlight colour, background and sound set come across automatically from Chess.com. Change them in Chess.com's Board &amp; Pieces settings and Stockfish Arrow follows within seconds.</li>
     <li>The puzzles page, stats page, popup and this website use your synced board and pieces; puzzles also play your Chess.com sound set.</li>
     <li>Turn it off any time with <b>Use my Chess.com theme</b> in the popup.</li>
+    <li><b>Starting position</b> dropdown on the Analysis board: pick from 50 named openings (Italian, Sicilian Najdorf, London, Queen's Gambit, King's Indian and more) and its moves are played onto the board.</li>
   </ul></div>
   <div class="rel"><h2>v7.1</h2><time>December 2026</time><ul>
     <li><b>Key moments</b> in Game Review: jump straight to the turning points of the game.</li>
@@ -2977,7 +2990,7 @@ const play = (() => {
   $('plFlip').onclick = () => { flipped = !flipped; renderAll(); };
   $('plBack').onclick = takeback;
   $('plHint').onclick = () => { hintFen = cur().fen; startLive(); renderBoard(); };
-  $('plNew').onclick = () => newGame();
+  $('plNew').onclick = () => { newGame(); $('opPick').value = ''; $('opInfo').textContent = 'Standard'; };
   const bind = (id, key) => $(id).addEventListener('change', (e) => {
     opt[key] = e.target.checked;
     if (key === 'best') live = null;
@@ -3026,6 +3039,59 @@ const play = (() => {
   };
   $('suFen').onclick = () => copy(cur().fen, $('suErr'));
   $('suPgn').onclick = () => copy(pgnText(), $('suErr'));
+  // ---- starting position: pick a named opening and its moves are played onto the board
+  const OPENINGS_PICK = [
+    ['1.e4', [
+      ['Italian Game', 'e4 e5 Nf3 Nc6 Bc4'], ['Giuoco Piano', 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3'], ['Two Knights Defense', 'e4 e5 Nf3 Nc6 Bc4 Nf6'],
+      ['Fried Liver Attack', 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7'], ['Ruy Lopez', 'e4 e5 Nf3 Nc6 Bb5'], ['Ruy Lopez: Berlin Defense', 'e4 e5 Nf3 Nc6 Bb5 Nf6'],
+      ['Scotch Game', 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4'], ['Four Knights Game', 'e4 e5 Nf3 Nc6 Nc3 Nf6'], ['Petrov Defense', 'e4 e5 Nf3 Nf6'],
+      ["Philidor Defense", 'e4 e5 Nf3 d6'], ["King's Gambit", 'e4 e5 f4'], ['Vienna Game', 'e4 e5 Nc3'], ['Danish Gambit', 'e4 e5 d4 exd4 c3'],
+      ['Sicilian Defense', 'e4 c5'], ['Sicilian: Najdorf', 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6'], ['Sicilian: Dragon', 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6'],
+      ['Sicilian: Alapin', 'e4 c5 c3'], ['Sicilian: Smith-Morra Gambit', 'e4 c5 d4 cxd4 c3'],
+      ['French Defense', 'e4 e6 d4 d5'], ['French: Advance', 'e4 e6 d4 d5 e5'], ['Caro-Kann Defense', 'e4 c6 d4 d5'], ['Caro-Kann: Advance', 'e4 c6 d4 d5 e5'],
+      ['Scandinavian Defense', 'e4 d5 exd5 Qxd5'], ['Pirc Defense', 'e4 d6 d4 Nf6 Nc3 g6'], ["Alekhine's Defense", 'e4 Nf6'], ['Modern Defense', 'e4 g6'],
+    ]],
+    ['1.d4', [
+      ["Queen's Gambit", 'd4 d5 c4'], ["Queen's Gambit Declined", 'd4 d5 c4 e6'], ["Queen's Gambit Accepted", 'd4 d5 c4 dxc4'], ['Slav Defense', 'd4 d5 c4 c6'],
+      ['London System', 'd4 d5 Bf4'], ['London System vs ...Nf6', 'd4 Nf6 Bf4'], ['Jobava London', 'd4 d5 Nc3 Nf6 Bf4'], ['Colle System', 'd4 d5 Nf3 Nf6 e3'],
+      ["King's Indian Defense", 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6'], ['Grünfeld Defense', 'd4 Nf6 c4 g6 Nc3 d5'], ['Nimzo-Indian Defense', 'd4 Nf6 c4 e6 Nc3 Bb4'],
+      ["Queen's Indian Defense", 'd4 Nf6 c4 e6 Nf3 b6'], ['Catalan Opening', 'd4 Nf6 c4 e6 g3'], ['Benoni Defense', 'd4 Nf6 c4 c5 d5'], ['Benko Gambit', 'd4 Nf6 c4 c5 d5 b5'],
+      ['Dutch Defense', 'd4 f5'], ['Englund Gambit', 'd4 e5'], ['Trompowsky Attack', 'd4 Nf6 Bg5'],
+    ]],
+    ['Other first moves', [
+      ['English Opening', 'c4'], ['Réti Opening', 'Nf3 d5 c4'], ["King's Indian Attack", 'Nf3 d5 g3 Nf6 Bg2 e6 O-O'], ["Bird's Opening", 'f4'], ['Larsen Opening', 'b3'], ['Grob Attack', 'g4'],
+    ]],
+  ];
+  {
+    let h = '<option value="">Standard starting position</option>';
+    OPENINGS_PICK.forEach(([grp, list], gi) => {
+      h += `<optgroup label="${esc(grp)}">` + list.map(([name], i) => `<option value="${gi}:${i}">${esc(name)}</option>`).join('') + '</optgroup>';
+    });
+    $('opPick').innerHTML = h;
+  }
+  function loadOpening(v) {
+    $('suErr').textContent = '';
+    if (!v) { newGame(); $('opInfo').textContent = 'Standard'; return; }
+    const [gi, i] = v.split(':').map(Number);
+    const [name, line] = OPENINGS_PICK[gi][1][i];
+    newGame();
+    const r = new Chess(ps[0].fen);
+    for (const san of line.split(' ')) {
+      let mm;
+      try { mm = r.move(san); } catch (_) { break; }
+      const np = { fen: r.fen(), san: mm.san, uci: mm.from + mm.to + (mm.promotion || ''), stm: r.turn() };
+      np.over = overOf(np.fen);
+      ps.push(np);
+    }
+    ply = ps.length - 1;
+    if (opt.sound) sound.move();
+    changed();
+    queueGrade();
+    const n = Math.ceil((ps.length - 1) / 2);
+    $('opInfo').textContent = `${n} move${n === 1 ? '' : 's'} · ${r.turn() === 'w' ? 'White' : 'Black'} to play`;
+    $('opPick').title = name;
+  }
+  $('opPick').addEventListener('change', (e) => { loadOpening(e.target.value); e.target.blur(); });
   $('suReset').onclick = () => newGame();
   window.addEventListener('keydown', (e) => {
     if (view !== 'play' || e.target.closest('textarea,input,select')) return;
@@ -3046,6 +3112,8 @@ const play = (() => {
     for (const b of document.querySelectorAll('.ptabs [data-mode]')) b.classList.toggle('on', b.dataset.mode === mode);
     $('botSetup').style.display = mode === 'bot' ? '' : 'none';
     $('setupSec').style.display = mode === 'free' ? '' : 'none';
+    $('openSec').style.display = mode === 'free' ? '' : 'none';
+    $('opPick').value = ''; $('opInfo').textContent = 'Standard';
     $('plBack').textContent = mode === 'bot' ? '↶ Takeback' : '↶ Undo';
     if (mode === 'free') flipped = false;
     newGame();
