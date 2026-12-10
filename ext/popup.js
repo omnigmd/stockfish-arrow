@@ -2,10 +2,10 @@
 const DEFAULTS = {
   enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true,
   hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
-  arrowTheme: 'neon', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, bestColor: '',
+  arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, bestColor: '',
 };
 const SWITCHES = ['enabled', 'showEval', 'explain', 'threats', 'hover', 'trainer', 'sounds', 'fxComet', 'fxSparkles', 'fxGhost', 'fxOutline'];
-const SELECTS = { multipv: Number, side: String, hintMode: String, reviewDepth: Number, arrowTheme: String };
+const SELECTS = { multipv: Number, side: String, hintMode: String, reviewDepth: Number, arrowTheme: String, panelTheme: String };
 const $ = (id) => document.getElementById(id);
 const save = (o) => chrome.storage.sync.set(o);
 
@@ -61,6 +61,7 @@ $('scanBtn').addEventListener('click', async () => {
   else $('scanMsg').textContent = 'Couldn’t start Scan here: ' + ((res && res.error) || 'unknown error');
 });
 $('openPuzzles').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('puzzles.html') }));
+$('openStats').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('stats.html') }));
 
 chrome.storage.onChanged.addListener((c, area) => {
   if (area !== 'sync') return;

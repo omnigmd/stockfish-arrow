@@ -77,8 +77,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   // Open the mistake-puzzles trainer
   if (msg.type === 'open-puzzles') {
-    chrome.tabs.create({ url: chrome.runtime.getURL('puzzles.html') + (msg.id ? '#' + msg.id : '') });
+    chrome.tabs.create({ url: chrome.runtime.getURL('puzzles.html') + (msg.game ? '?game=' + msg.game : '') + (msg.id ? '#' + msg.id : '') });
     return;
+  }
+  if (msg.type === 'open-stats') {
+    chrome.tabs.create({ url: chrome.runtime.getURL('stats.html') + (msg.tab ? '#' + msg.tab : '') });
+    return;
+  }
+  // endgame tablebase (7 pieces or fewer) from Lichess
+  if (msg.type === 'tablebase') {
+    fetch('https://tablebase.lichess.ovh/standard?fen=' + encodeURIComponent(msg.fen))
+      .then((r) => (r.ok ? r.json() : null)).then((j) => sendResponse({ ok: !!j, data: j })).catch(() => sendResponse({ ok: false }));
+    return true;
   }
 
   // From a content script: stop thinking

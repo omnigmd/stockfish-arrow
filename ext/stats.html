@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" class="dark-mode">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your stats · Stockfish Arrow</title>
+<link rel="icon" href="icons/icon48.png">
+<link rel="stylesheet" href="stats.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="#81b64c" d="M4.2 21.2 2.8 19.8 14.6 8l-1.8-.4L21 3l-4.6 8.2-.4-1.8z"/></svg>
+    <span>Stockfish Arrow</span>
+  </div>
+  <nav><a href="#overview" data-tab="overview" class="on">Stats</a><a href="#repertoire" data-tab="repertoire">Repertoire</a><a href="puzzles.html">Puzzles</a></nav>
+</header>
+
+<main class="wrap">
+  <section id="t-overview" class="tab on">
+    <div class="hero">
+      <div>
+        <h1>Your stats</h1>
+        <p class="sub" id="heroSub">Every game you review with Stockfish Arrow is added here.</p>
+      </div>
+      <div class="seg" id="range"><button data-v="10">Last 10</button><button data-v="30" class="on">Last 30</button><button data-v="0">All</button></div>
+    </div>
+
+    <div class="cards" id="cards"></div>
+
+    <div class="grid2">
+      <div class="panel">
+        <div class="ph"><h2>Accuracy</h2><span class="legend"><i class="me"></i>You <i class="op"></i>Opponent</span></div>
+        <div id="trend" class="trend"></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><h2>Your moves</h2><span class="hint" id="moveTotal"></span></div>
+        <div id="quality" class="quality"></div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <div class="ph"><h2>Openings</h2><span class="hint">Your accuracy in each</span></div>
+        <div id="openings"></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><h2>Recent games</h2><button type="button" class="link" id="clear">Clear history</button></div>
+        <div id="games" class="games"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="t-repertoire" class="tab">
+    <div class="hero">
+      <div>
+        <h1>Your repertoire</h1>
+        <p class="sub">The moves you plan to play. Add them from the panel with <b>＋ Add … to my repertoire</b>; the panel warns you when you leave your line.</p>
+      </div>
+      <div class="seg" id="repSide"><button data-v="all" class="on">All</button><button data-v="w">As White</button><button data-v="b">As Black</button></div>
+    </div>
+    <div id="rep" class="rep"></div>
+  </section>
+</main>
+<script src="lib/chess.js"></script>
+<script src="lib/pieces.js"></script>
+<script src="stats.js"></script>
+</body>
+</html>

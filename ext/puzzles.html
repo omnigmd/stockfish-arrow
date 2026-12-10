@@ -13,7 +13,7 @@
     <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="#81b64c" d="M4.2 21.2 2.8 19.8 14.6 8l-1.8-.4L21 3l-4.6 8.2-.4-1.8z"/></svg>
     <span>Stockfish Arrow</span>
   </div>
-  <nav><span class="nav-on">Puzzles</span></nav>
+  <nav><span class="nav-on">Puzzles</span><a href="stats.html">Stats</a></nav>
 </header>
 
 <main class="layout">
@@ -30,6 +30,7 @@
       <h1>Puzzles from your mistakes</h1>
     </div>
 
+    <div class="streak" id="streak"></div>
     <div class="status" id="status">
       <div class="status-tile" id="tile"></div>
       <div>
@@ -53,7 +54,7 @@
 
     <div class="list-hd">
       <span id="count"></span>
-      <div class="seg" id="filter"><button data-v="all" class="on">All</button><button data-v="unsolved">Unsolved</button></div>
+      <div class="seg" id="filter"><button data-v="all" class="on">All</button><button data-v="unsolved">Unsolved</button><button data-v="game" id="fGame" hidden>This game</button></div>
     </div>
     <div class="list" id="list"></div>
   </aside>

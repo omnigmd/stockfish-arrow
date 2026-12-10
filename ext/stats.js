@@ -1,0 +1,154 @@
+// Stockfish Arrow — Stats page: accuracy over time, move quality, openings, puzzles and your repertoire.
+(() => {
+  'use strict';
+  const PIECES = globalThis.SFA_PIECES || {};
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const RC = { brilliant: '#26c2a3', great: '#749bbf', best: '#81b64c', excellent: '#96bc4b', good: '#96af8b', book: '#a88865', inaccuracy: '#f7c631', mistake: '#ffa459', miss: '#ff7769', blunder: '#fa412d' };
+  const RL = { brilliant: 'Brilliant', great: 'Great', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder' };
+  const ORDER = Object.keys(RC);
+
+  let games = [], puzzles = [], streak = {}, rep = {}, range = 30, repSide = 'all';
+
+  function load() {
+    chrome.storage.local.get({ sfaGames: [], sfaPuzzles: [], sfaStreak: {}, sfaRep: {}, ccTheme: 'dark' }, (l) => {
+      games = l.sfaGames || []; puzzles = l.sfaPuzzles || []; streak = l.sfaStreak || {}; rep = l.sfaRep || {};
+      document.documentElement.classList.toggle('light-mode', l.ccTheme === 'light');
+      render();
+    });
+  }
+  chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && (c.sfaGames || c.sfaRep || c.sfaPuzzles || c.sfaStreak)) load(); });
+
+  const mine = (g) => (g.acc ? g.acc[g.side] : null);
+  const theirs = (g) => (g.acc ? g.acc[g.side === 'w' ? 'b' : 'w'] : null);
+  const avg = (xs) => { const v = xs.filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const f1 = (x) => (x == null ? '–' : x.toFixed(1));
+  function outcome(g) {
+    if (g.result === '1/2-1/2') return 'd';
+    if (g.result === '1-0') return g.side === 'w' ? 'w' : 'l';
+    if (g.result === '0-1') return g.side === 'b' ? 'w' : 'l';
+    return '';
+  }
+
+  function render() {
+    const list = range ? games.slice(0, range) : games;
+    $('heroSub').textContent = games.length
+      ? `${games.length} reviewed game${games.length === 1 ? '' : 's'}. Showing ${range && games.length > range ? 'the last ' + range : 'all of them'}.`
+      : 'Every game you review with Stockfish Arrow is added here.';
+    // ---- cards
+    const accs = list.map(mine), a = avg(accs), best = accs.filter((x) => x != null).sort((x, y) => y - x)[0];
+    const half = Math.floor(list.length / 2);
+    const recent = avg(list.slice(0, half).map(mine)), older = avg(list.slice(half).map(mine));
+    const delta = recent != null && older != null && half >= 2 ? recent - older : null;
+    const solved = puzzles.filter((p) => p.solved).length;
+    const wins = list.filter((g) => outcome(g) === 'w').length, losses = list.filter((g) => outcome(g) === 'l').length, draws = list.filter((g) => outcome(g) === 'd').length;
+    $('cards').innerHTML =
+      card('🎯', 'Average accuracy', f1(a), delta == null ? 'Review more games to see a trend' : `${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)} vs before`, delta == null ? '' : delta >= 0 ? 'up' : 'down', ring(a)) +
+      card('🏆', 'Best game', f1(best), best == null ? 'No games yet' : 'Highest accuracy', '') +
+      card('♟', 'Games reviewed', String(list.length), list.length ? `${wins}W · ${draws}D · ${losses}L` : 'Open a game and press Review', '') +
+      card('🔥', 'Puzzle streak', String(streak.cur || 0), `Best ${streak.best || 0} · ${solved}/${puzzles.length} solved`, (streak.cur || 0) > 0 ? 'hot' : '');
+    // ---- trend
+    $('trend').innerHTML = trend(list.slice().reverse());
+    // ---- move quality
+    const tot = {};
+    let n = 0;
+    for (const g of list) { const c = (g.counts && g.counts[g.side]) || {}; for (const k in c) { tot[k] = (tot[k] || 0) + c[k]; n += c[k]; } }
+    $('moveTotal').textContent = n ? `${n} moves` : '';
+    $('quality').innerHTML = n ? ORDER.map((k) => {
+      const v = tot[k] || 0, p = (v / n) * 100;
+      return `<div class="q"><span class="q-n" style="color:${RC[k]}">${RL[k]}</span><div class="q-bar"><i style="width:${Math.max(p, v ? 1.5 : 0).toFixed(1)}%;background:${RC[k]}"></i></div><span class="q-v">${v}<small>${p.toFixed(0)}%</small></span></div>`;
+    }).join('') : empty('Your move quality shows here after your first Game Review.');
+    // ---- openings
+    const ops = {};
+    for (const g of list) { const k = g.opening || 'Unknown opening'; (ops[k] = ops[k] || []).push(g); }
+    const rows = Object.entries(ops).sort((x, y) => y[1].length - x[1].length).slice(0, 10);
+    $('openings').innerHTML = rows.length ? '<div class="op-h"><span>Opening</span><span>Games</span><span>Accuracy</span><span>Results</span></div>' + rows.map(([name, gs]) => {
+      const ac = avg(gs.map(mine));
+      const res = gs.map((g) => `<i class="r-${outcome(g) || 'u'}"></i>`).join('');
+      return `<div class="op"><span class="op-name" title="${esc(name)}">${esc(name)}</span><span>${gs.length}</span><span><b class="acc-chip" style="--p:${ac || 0}">${f1(ac)}</b></span><span class="res">${res}</span></div>`;
+    }).join('') : empty('Openings you play show up here.');
+    // ---- recent games
+    $('games').innerHTML = list.length ? list.slice(0, 12).map((g) => {
+      const o = outcome(g), d = new Date(g.date);
+      return `<a class="gm" href="${esc(g.url)}" target="_blank" rel="noopener"><span class="gm-res r-${o || 'u'}">${{ w: 'Win', l: 'Loss', d: 'Draw' }[o] || '–'}</span>` +
+        `<span class="gm-t"><b>${esc(g.opening || 'Game')}</b><small>${d.toLocaleDateString()} · ${g.site === 'lichess' ? 'Lichess' : 'Chess.com'} · ${Math.ceil(g.plies / 2)} moves · as ${g.side === 'w' ? 'White' : 'Black'}</small></span>` +
+        `<span class="gm-acc"><b>${f1(mine(g))}</b><small>${f1(theirs(g))}</small></span></a>`;
+    }).join('') : empty('No reviewed games yet. Open a game on Chess.com or Lichess and press Start Review in the panel.');
+    renderRep();
+  }
+  const empty = (t) => `<div class="empty">${esc(t)}</div>`;
+  function ring(p) {
+    if (p == null) return '';
+    const r = 26, c = 2 * Math.PI * r;
+    return `<svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${r}" class="ring-bg"/><circle cx="32" cy="32" r="${r}" class="ring-fg" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - p / 100)).toFixed(1)}"/></svg>`;
+  }
+  function card(ic, label, value, sub, cls, extra) {
+    return `<div class="card ${cls || ''}"><div class="card-top"><span class="card-ic">${ic}</span><span class="card-l">${esc(label)}</span></div><div class="card-v">${esc(value)}</div><div class="card-s">${esc(sub)}</div>${extra || ''}</div>`;
+  }
+  function trend(gs) {
+    if (gs.length < 2) return empty(gs.length ? 'Review one more game to draw your accuracy graph.' : 'Your accuracy graph appears after two reviewed games.');
+    const W = 560, H = 190, P = 28;
+    const x = (i) => P + (i / (gs.length - 1)) * (W - P * 2), y = (v) => H - 20 - ((v || 0) / 100) * (H - 40);
+    const path = (fn) => gs.map((g, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(fn(g)).toFixed(1)).join(' ');
+    const me = path(mine), op = path(theirs);
+    const area = me + ` L${x(gs.length - 1).toFixed(1)},${H - 20} L${x(0).toFixed(1)},${H - 20} Z`;
+    let grid = '';
+    for (const v of [25, 50, 75, 100]) grid += `<line x1="${P}" x2="${W - P}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${P - 6}" y="${y(v) + 4}" class="gt">${v}</text>`;
+    const dots = gs.map((g, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(mine(g)).toFixed(1)}" r="4" class="dot r-${outcome(g) || 'u'}"><title>${esc(g.opening || 'Game')}: ${f1(mine(g))}</title></circle>`).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" class="tsvg"><defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#81b64c" stop-opacity=".45"/><stop offset="1" stop-color="#81b64c" stop-opacity="0"/></linearGradient></defs>${grid}` +
+      `<path d="${area}" fill="url(#ga)"/><path d="${op}" class="ln-op"/><path d="${me}" class="ln-me"/>${dots}</svg>`;
+  }
+
+  // ---- repertoire
+  function miniBoard(key) {
+    const rows = key.split(' ')[0].split('/');
+    let h = '';
+    for (let r = 0; r < 8; r++) {
+      let f = 0;
+      for (const ch of rows[r] || '') {
+        if (/\d/.test(ch)) { f += +ch; continue; }
+        const c = ch === ch.toUpperCase() ? 'w' : 'b';
+        h += `<image href="${PIECES[c + ch.toLowerCase()] || ''}" x="${f * 10}" y="${r * 10}" width="10" height="10"/>`;
+        f++;
+      }
+    }
+    let sq = '';
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if ((r + f) % 2) sq += `<rect x="${f * 10}" y="${r * 10}" width="10" height="10"/>`;
+    return `<svg viewBox="0 0 80 80" class="mini"><rect width="80" height="80" fill="#ebecd0"/><g fill="#739552">${sq}</g>${h}</svg>`;
+  }
+  function renderRep() {
+    const ents = Object.entries(rep).filter(([, e]) => e && e.m && e.m.length && (repSide === 'all' || e.c === repSide));
+    $('rep').innerHTML = ents.length ? ents.map(([k, e]) => `<div class="re"><div class="re-b">${miniBoard(k)}</div><div class="re-t"><b>${esc(e.name || 'Position')}</b><small>${e.c === 'w' ? 'White' : 'Black'} to move</small>` +
+      `<div class="re-m">${e.m.map((m) => `<span class="chip">${esc(m)}<button type="button" data-k="${esc(k)}" data-m="${esc(m)}" title="Remove">✕</button></span>`).join('')}</div></div></div>`).join('')
+      : empty('Nothing saved yet. In the panel on Chess.com or Lichess, press "＋ Add … to my repertoire" to save the move for that position.');
+  }
+  $('rep').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-k]');
+    if (!b) return;
+    const k = b.dataset.k, e2 = rep[k];
+    if (!e2) return;
+    e2.m = e2.m.filter((m) => m !== b.dataset.m);
+    if (!e2.m.length) delete rep[k];
+    chrome.storage.local.set({ sfaRep: rep });
+  });
+
+  // ---- controls
+  function seg(id, fn) {
+    $(id).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      for (const x of $(id).children) x.classList.toggle('on', x === b);
+      fn(b.dataset.v);
+    });
+  }
+  seg('range', (v) => { range = +v; render(); });
+  seg('repSide', (v) => { repSide = v; renderRep(); });
+  $('clear').addEventListener('click', () => { if (confirm('Clear your reviewed-game history? Puzzles and your repertoire are kept.')) chrome.storage.local.set({ sfaGames: [] }); });
+  function showTab() {
+    const t = location.hash === '#repertoire' ? 'repertoire' : 'overview';
+    for (const a of document.querySelectorAll('nav a[data-tab]')) a.classList.toggle('on', a.dataset.tab === t);
+    for (const s of document.querySelectorAll('.tab')) s.classList.toggle('on', s.id === 't-' + t);
+  }
+  window.addEventListener('hashchange', showTab);
+  showTab();
+  load();
+})();

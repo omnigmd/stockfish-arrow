@@ -8,7 +8,36 @@
   const boardEl = $('board'), arrowsEl = $('arrows');
   const CLS = { mistake: ['Mistake', '#ffa459'], blunder: ['Blunder', '#fa412d'], miss: ['Miss', '#ff7769'] };
 
-  let all = [], filter = 'all', idx = 0;
+  const GAME = new URLSearchParams(location.search).get('game');
+  let all = [], filter = GAME ? 'game' : 'all', idx = 0;
+  // streaks: puzzles solved in a row on the first try, and days in a row with a solve
+  let streak = { cur: 0, best: 0, day: 0, lastDay: '', total: 0 };
+  let clean = true;
+  chrome.storage.local.get({ sfaStreak: streak }, (l) => { streak = { ...streak, ...l.sfaStreak }; renderStreak(); });
+  const dayStr = (d) => d.toISOString().slice(0, 10);
+  function renderStreak(bump) {
+    const el = $('streak');
+    if (!el) return;
+    const today = dayStr(new Date());
+    const y = dayStr(new Date(Date.now() - 864e5));
+    const dayLive = streak.lastDay === today || streak.lastDay === y ? streak.day : 0;
+    el.innerHTML =
+      `<div class="sk${streak.cur ? ' hot' : ''}${bump ? ' bump' : ''}"><span class="sk-fire">🔥</span><b>${streak.cur}</b><small>Streak</small></div>` +
+      `<div class="sk"><span class="sk-ic">🏆</span><b>${streak.best}</b><small>Best</small></div>` +
+      `<div class="sk"><span class="sk-ic">📅</span><b>${dayLive}</b><small>Day${dayLive === 1 ? '' : 's'} in a row</small></div>` +
+      `<div class="sk"><span class="sk-ic">✓</span><b>${streak.total}</b><small>Solved</small></div>`;
+  }
+  function onSolved() {
+    const today = dayStr(new Date()), y = dayStr(new Date(Date.now() - 864e5));
+    if (streak.lastDay !== today) streak.day = streak.lastDay === y ? streak.day + 1 : 1;
+    streak.lastDay = today;
+    streak.total++;
+    if (clean) { streak.cur++; streak.best = Math.max(streak.best, streak.cur); }
+    chrome.storage.local.set({ sfaStreak: streak });
+    renderStreak(clean);
+    setTimeout(renderList, 0);
+  }
+  function onWrong() { if (streak.cur) { streak.cur = 0; chrome.storage.local.set({ sfaStreak: streak }); renderStreak(); } clean = false; }
   let game = null, puzzle = null, orient = 'w', state = 'play', sel = null, hinted = false, lastMove = null;
 
   // ------------------------------------------------------------ storage
@@ -16,7 +45,7 @@
     chrome.storage.local.get({ sfaPuzzles: [] }, (l) => { all = l.sfaPuzzles || []; cb && cb(); });
   }
   const saveAll = () => chrome.storage.local.set({ sfaPuzzles: all });
-  const shown = () => (filter === 'unsolved' ? all.filter((p) => !p.solved) : all);
+  const shown = () => (filter === 'unsolved' ? all.filter((p) => !p.solved) : filter === 'game' ? all.filter((p) => p.gk === GAME) : all);
 
   // ------------------------------------------------------------ board
   function sqXY(sq) {
@@ -91,7 +120,7 @@
     const list = shown();
     clearTimeout(open.t);
     arrowsEl.innerHTML = '';
-    sel = null; hinted = false; lastMove = null;
+    sel = null; hinted = false; lastMove = null; clean = true;
     if (!list.length) {
       puzzle = null;
       game = new Chess();
@@ -137,6 +166,7 @@
       puzzle.solved = (puzzle.solved || 0) + 1;
       puzzle.tries = (puzzle.tries || 0) + 1;
       saveAll();
+      onSolved();
       draw();
       setStatus('right', 'Best move!', puzzle.pv.length > 1 ? 'Watch how the line continues…' : 'Solved.');
       // play the engine's continuation so you see why it works
@@ -154,6 +184,7 @@
       open.t = setTimeout(step, 900);
     } else {
       state = 'wrong';
+      onWrong();
       puzzle.tries = (puzzle.tries || 0) + 1;
       saveAll();
       draw();
@@ -226,9 +257,10 @@
   });
 
   // ------------------------------------------------------------ buttons
-  $('hint').addEventListener('click', () => { if (state === 'play' && puzzle) { hinted = true; draw(); setStatus('', `${toMove()} to move`, 'Hint: the outlined piece makes the best move.'); } });
+  $('hint').addEventListener('click', () => { if (state === 'play' && puzzle) { hinted = true; clean = false; draw(); setStatus('', `${toMove()} to move`, 'Hint: the outlined piece makes the best move.'); } });
   $('solution').addEventListener('click', () => {
     if (!puzzle || state !== 'play') return;
+    clean = false; onWrong();
     arrow(puzzle.pv[0], '#81b64c');
     setStatus('', 'Solution', `${puzzle.bestSan} is the best move.`);
   });
@@ -252,6 +284,10 @@
     document.documentElement.classList.toggle('dark-mode', l.ccTheme !== 'light');
   });
 
+  if (GAME) {
+    $('fGame').hidden = false;
+    for (const x of $('filter').children) x.classList.toggle('on', x.dataset.v === 'game');
+  }
   load(() => {
     const want = location.hash.slice(1);
     const i = want ? shown().findIndex((p) => p.id === want) : 0;

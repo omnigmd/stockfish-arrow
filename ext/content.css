@@ -1,4 +1,4 @@
-/* Stockfish Arrow v6 — on-page styles.
+/* Stockfish Arrow v7 — on-page styles.
    Board effects (arrows, squares, badges) are our own. The panel and eval bar copy Chess.com's
    own components and read Chess.com's theme variables, so they follow your theme live.
    Fallback values are Chess.com's dark-mode tokens (used on Lichess). */
@@ -622,12 +622,14 @@ html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 
 #sfa-dock.sfa-view-coach .sfa-lines,
 #sfa-dock.sfa-view-coach .sfa-fb,
 #sfa-dock.sfa-view-coach .sfa-eco,
-#sfa-dock.sfa-view-coach .sfa-trainer { display: none !important; }
+#sfa-dock.sfa-view-coach .sfa-trainer,
+#sfa-dock.sfa-view-coach .sfa-extra { display: none !important; }
 #sfa-dock.sfa-view-review .sfa-opts,
 #sfa-dock.sfa-view-review .sfa-lines,
 #sfa-dock.sfa-view-review .sfa-fb,
 #sfa-dock.sfa-view-review .sfa-eco,
-#sfa-dock.sfa-view-review .sfa-trainer { display: none !important; }
+#sfa-dock.sfa-view-review .sfa-trainer,
+#sfa-dock.sfa-view-review .sfa-extra { display: none !important; }
 
 /* Chess.com buttons: green primary with the darker "3D" bottom edge */
 #sfa-dock .sfa-btn {
@@ -751,3 +753,100 @@ html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 
 @media (prefers-reduced-motion: reduce) {
   .sfa-piece-glow, .sfa-piece-target, .sfa-hints *, .sfa-fx *, .sfa-boardsvg *, .sfa-badges *, #sfa-dock, #sfa-dock *, #sfa-evalbar * { animation: none !important; transition: none !important; }
 }
+
+/* ================================================================ v7 — visual upgrade */
+/* panel: softer depth, a living accent line under the header */
+#sfa-dock {
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 4px rgba(0, 0, 0, 0.25), 0 18px 48px rgba(0, 0, 0, 0.42);
+  overflow: visible;
+}
+#sfa-dock .sfa-hd { position: relative; border-radius: 10px 10px 0 0; }
+#sfa-dock .sfa-hd::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--sfa-accent, #81b64c) 30%, #b5e37a 50%, var(--sfa-accent, #81b64c) 70%, transparent);
+  background-size: 200% 100%; animation: sfa-accent-run 4s linear infinite; opacity: 0.85;
+}
+@keyframes sfa-accent-run { to { background-position: -200% 0; } }
+#sfa-dock .sfa-hd-ic { color: var(--sfa-accent, #81b64c); filter: drop-shadow(0 0 6px rgba(129, 182, 76, 0.55)); }
+/* tabs: sliding glow under the active tab */
+#sfa-dock .sfa-tab { position: relative; transition: color 0.15s; }
+#sfa-dock .sfa-tab::after {
+  content: ""; position: absolute; left: 18%; right: 18%; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0;
+  background: var(--sfa-accent, #81b64c); box-shadow: 0 0 10px var(--sfa-accent, #81b64c);
+  transform: scaleX(0); transition: transform 0.25s cubic-bezier(0.3, 0.9, 0.3, 1.2);
+}
+#sfa-dock .sfa-tab.sfa-on::after { transform: scaleX(1); }
+/* the top engine line gets a lit edge */
+#sfa-dock .sfa-lines .sfa-line:first-child:not(.sfa-thinking) { box-shadow: inset 3px 0 0 var(--sfa-accent, #81b64c); background: linear-gradient(90deg, rgba(129, 182, 76, 0.12), transparent 60%); }
+#sfa-dock .sfa-score { transition: background-color 0.3s, color 0.3s; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12); }
+/* explanation card: tinted by the move class */
+#sfa-dock .sfa-fb { position: relative; background: linear-gradient(180deg, rgba(129, 182, 76, 0.07), transparent 70%); }
+#sfa-dock .sfa-fb-new { animation: sfa-card-in 0.35s ease-out both; }
+@keyframes sfa-card-in { from { opacity: 0; transform: translateY(4px); } }
+#sfa-dock .sfa-fb-icon svg { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3)); }
+/* buttons: Chess.com's chunky 3D */
+#sfa-dock .sfa-btn { transition: transform 0.08s, filter 0.15s; }
+#sfa-dock .sfa-btn:hover { filter: brightness(1.12); }
+#sfa-dock .sfa-btn:active { transform: translateY(2px); }
+#sfa-dock .sfa-seg-wrap { flex-wrap: wrap; justify-content: flex-end; }
+#sfa-dock .sfa-seg-wrap button { height: 22px; }
+#sfa-dock .sfa-pop-col { flex-wrap: wrap; gap: 6px; }
+
+/* ---- threat / tablebase / repertoire rows */
+#sfa-dock .sfa-extra { display: grid; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--color-border-default, rgba(255, 255, 255, 0.1)); }
+#sfa-dock .sfa-x { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--color-bg-subtle, rgba(255, 255, 255, 0.06)); animation: sfa-card-in 0.3s ease-out both; }
+#sfa-dock .sfa-x > div { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+#sfa-dock .sfa-x b { font-weight: 700; color: var(--color-text-boldest, #fff); font-size: 12.5px; }
+#sfa-dock .sfa-x span { font-size: 12.5px; }
+#sfa-dock .sfa-x em { font-style: normal; font-weight: 700; color: var(--color-text-boldest, #fff); }
+#sfa-dock .sfa-x-ic { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; color: #fff; background: rgba(255, 255, 255, 0.12); }
+#sfa-dock .sfa-x-threat { background: linear-gradient(90deg, rgba(203, 52, 48, 0.28), rgba(203, 52, 48, 0.08)); box-shadow: inset 0 0 0 1px rgba(250, 65, 45, 0.35); }
+#sfa-dock .sfa-x-threat .sfa-x-ic { background: #cb3430; box-shadow: 0 0 12px rgba(250, 65, 45, 0.7); animation: sfa-threat-pulse 1.6s ease-in-out infinite; }
+@keyframes sfa-threat-pulse { 50% { box-shadow: 0 0 2px rgba(250, 65, 45, 0.3); } }
+#sfa-dock .sfa-x-tb { background: linear-gradient(90deg, rgba(72, 193, 249, 0.22), rgba(72, 193, 249, 0.06)); box-shadow: inset 0 0 0 1px rgba(72, 193, 249, 0.3); }
+#sfa-dock .sfa-x-tb .sfa-x-ic { background: #2f87b8; }
+#sfa-dock .sfa-x-warn { background: linear-gradient(90deg, rgba(247, 198, 49, 0.24), rgba(247, 198, 49, 0.06)); box-shadow: inset 0 0 0 1px rgba(247, 198, 49, 0.35); }
+#sfa-dock .sfa-x-warn .sfa-x-ic { background: #c99a1c; }
+#sfa-dock .sfa-x-rep .sfa-x-ic { background: #a88865; }
+#sfa-dock .sfa-x-add { background: none; padding: 0; justify-content: flex-start; }
+#sfa-dock .sfa-x-btn { flex: none; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--color-text-bolder, rgba(255, 255, 255, 0.85)) !important; background: rgba(255, 255, 255, 0.1) !important; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2); transition: background 0.15s; }
+#sfa-dock .sfa-x-btn:hover { background: rgba(129, 182, 76, 0.35) !important; color: #fff !important; }
+
+/* ---- review: key moments + coach notes */
+#sfa-dock .sfa-km { padding: 8px 12px 4px; }
+#sfa-dock .sfa-km-hd { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: var(--color-text-subtle, rgba(255, 255, 255, 0.5)); margin-bottom: 6px; }
+#sfa-dock .sfa-km-it { display: flex !important; align-items: center; gap: 8px; width: 100%; padding: 6px 8px !important; margin-bottom: 4px; border-radius: 7px; text-align: left; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 22%, transparent), transparent 80%) !important; box-shadow: inset 3px 0 0 var(--c); transition: transform 0.12s, filter 0.12s; }
+#sfa-dock .sfa-km-it:hover { transform: translateX(2px); filter: brightness(1.15); }
+#sfa-dock .sfa-km-it.sfa-on { box-shadow: inset 3px 0 0 var(--c), 0 0 0 1px var(--c); }
+#sfa-dock .sfa-km-it i { width: 20px; height: 20px; flex: none; }
+#sfa-dock .sfa-km-it i svg { width: 20px; height: 20px; }
+#sfa-dock .sfa-km-it b { flex: 1; color: var(--color-text-boldest, #fff); font-weight: 700; }
+#sfa-dock .sfa-km-it span { font-size: 11.5px; font-weight: 700; color: var(--c); }
+#sfa-dock .sfa-rv-note { margin-top: 6px; font-size: 12.5px; line-height: 1.45; color: var(--color-text-default, rgba(255, 255, 255, 0.72)); }
+#sfa-dock .sfa-rv-sel .sfa-btn { margin-top: 8px; }
+#sfa-dock .sfa-rv-sel { animation: sfa-card-in 0.25s ease-out both; }
+#sfa-dock .sfa-acc { text-shadow: 0 0 16px rgba(255, 255, 255, 0.25); }
+#sfa-dock .sfa-graph { border-radius: 6px; }
+
+/* ---- panel themes */
+#sfa-dock.sfa-theme-midnight {
+  --globalSiteBackground: #0f1420; --color-bg-secondary: rgba(0, 0, 0, 0.15); --color-bg-tertiary: rgba(255, 255, 255, 0.03);
+  --color-border-default: rgba(130, 160, 255, 0.12); --color-bg-subtle: rgba(130, 160, 255, 0.09);
+  --color-text-default: rgba(220, 228, 255, 0.75); --color-text-bolder: #e8eeff; --color-text-boldest: #fff; --color-text-subtle: rgba(190, 205, 255, 0.5);
+  --color-gray-800: #1c2335; box-shadow: 0 0 0 1px rgba(130, 160, 255, 0.15), 0 18px 50px rgba(0, 0, 0, 0.6), 0 0 40px rgba(72, 120, 255, 0.12);
+}
+#sfa-dock.sfa-theme-ocean {
+  --sfa-accent: #26c2a3;
+  --globalSiteBackground: #0d2a2e; --color-bg-secondary: rgba(0, 0, 0, 0.12); --color-bg-tertiary: rgba(0, 0, 0, 0.18);
+  --color-border-default: rgba(120, 255, 230, 0.12); --color-bg-subtle: rgba(120, 255, 230, 0.08);
+  --color-text-default: rgba(215, 255, 248, 0.75); --color-text-bolder: #e6fffa; --color-text-boldest: #fff; --color-text-subtle: rgba(180, 240, 228, 0.5);
+  --color-gray-800: #123a3f; --color-bg-success: #26c2a3;
+}
+#sfa-dock.sfa-theme-glass {
+  --globalSiteBackground: rgba(28, 27, 25, 0.55); --color-bg-secondary: rgba(255, 255, 255, 0.02); --color-bg-tertiary: rgba(255, 255, 255, 0.05);
+  --color-border-default: rgba(255, 255, 255, 0.14); --color-bg-subtle: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+#sfa-dock.sfa-theme-ocean .sfa-lines .sfa-line:first-child:not(.sfa-thinking) { background: linear-gradient(90deg, rgba(38, 194, 163, 0.16), transparent 60%); }

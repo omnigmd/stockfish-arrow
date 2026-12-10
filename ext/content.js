@@ -1,4 +1,4 @@
-// Stockfish Arrow v6 — content script
+// Stockfish Arrow v7 — content script
 // Reads the board on Chess.com / Lichess, works out the exact position, asks Stockfish for the
 // best moves, and draws arrows, square highlights and a side dock with the evaluation.
 
@@ -12,7 +12,7 @@
   const DEFAULTS = {
     enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true,
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
-    arrowTheme: 'neon', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, bestColor: '',
+    arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, bestColor: '',
   };
   // Move classifications, coloured like Chess.com's Game Review
   const CLASS_COLOR = { best: '#81b64c', brilliant: '#26c2a3', great: '#749bbf', book: '#a88865' };
@@ -34,6 +34,9 @@
   };
   const ARROW_ALT = ['#ffaa00', '#48c1f9']; // 2nd and 3rd lines: Chess.com's orange and blue arrow colours
   const THREAT_COLOR = '#cb3430';
+  // neon arrows in other colours: [best, 2nd, 3rd]
+  const PALETTES = { ice: ['#38d6ff', '#7aa8ff', '#b8f3ff'], fire: ['#ff6a1a', '#ffc233', '#ff4d6d'], gold: ['#f5c542', '#dfe6ee', '#d98f3e'], toxic: ['#a6ff3d', '#2de0a6', '#f2ff5e'] };
+  const isNeon = (t) => t === 'neon' || !!PALETTES[t];
   const FILES = 'abcdefgh';
   const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
 
@@ -511,7 +514,7 @@
       `<mask id="${id}m" maskUnits="userSpaceOnUse" x="-50" y="-50" width="900" height="900"><path class="sfa-drawmask" d="${g.full}" pathLength="1" stroke="#fff" stroke-width="${(w * 3.4).toFixed(1)}" fill="none" stroke-linejoin="round"/></mask>`;
     let body = '';
     // Classic (flat, like Chess.com's own arrows) and Minimal (thin, flat) styles
-    if (theme !== 'neon') {
+    if (!isNeon(theme)) {
       const dash = a.threat ? ` stroke-dasharray="${(w * 1.3).toFixed(1)} ${(w * 0.9).toFixed(1)}"` : '';
       body = `<path d="${g.shaft}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"${dash}/><polygon points="${g.head}" fill="${c}" stroke="${c}" stroke-width="1" stroke-linejoin="round"/>`;
       let chip = '';
@@ -642,6 +645,7 @@
     </div>
     <div class="sfa-lines"></div>
     <div class="sfa-fb"></div>
+    <div class="sfa-extra"></div>
     <div class="sfa-eco"><span class="sfa-eco-name"></span><span class="sfa-eco-ic">${ICON_BOOK}</span></div>
     <div class="sfa-trainer" style="display:none"></div>
     <div class="sfa-pop" hidden>
@@ -651,8 +655,9 @@
       <div class="sfa-pop-row"><label for="sfa-sw3">Show Threats</label><div class="sfa-switch"><input type="checkbox" id="sfa-sw3" class="sfa-sw-cb"><label for="sfa-sw3" class="sfa-sw-label"><span class="sfa-sw-btn"></span></label></div></div>
       <div class="sfa-pop-row"><label for="sfa-sw4">Hint First</label><div class="sfa-switch"><input type="checkbox" id="sfa-sw4" class="sfa-sw-cb"><label for="sfa-sw4" class="sfa-sw-label"><span class="sfa-sw-btn"></span></label></div></div>
       <div class="sfa-pop-row"><label for="sfa-sw5">Hover Preview</label><div class="sfa-switch"><input type="checkbox" id="sfa-sw5" class="sfa-sw-cb"><label for="sfa-sw5" class="sfa-sw-label"><span class="sfa-sw-btn"></span></label></div></div>
-      <div class="sfa-pop-row"><span>Arrow Style</span><div class="sfa-seg sfa-seg-s" data-k="arrowTheme"><button data-v="neon">Neon</button><button data-v="classic">Classic</button><button data-v="minimal">Minimal</button></div></div>
-      <div class="sfa-pop-acts"><button type="button" class="sfa-btn" data-act="pgn">Export PGN</button><button type="button" class="sfa-btn" data-act="puzzles">Puzzles</button></div>
+      <div class="sfa-pop-row sfa-pop-col"><span>Arrow Style</span><div class="sfa-seg sfa-seg-s sfa-seg-wrap" data-k="arrowTheme"><button data-v="neon">Neon</button><button data-v="ice">Ice</button><button data-v="fire">Fire</button><button data-v="gold">Gold</button><button data-v="toxic">Toxic</button><button data-v="classic">Classic</button><button data-v="minimal">Minimal</button></div></div>
+      <div class="sfa-pop-row sfa-pop-col"><span>Panel</span><div class="sfa-seg sfa-seg-s sfa-seg-wrap" data-k="panelTheme"><button data-v="site">Match site</button><button data-v="midnight">Midnight</button><button data-v="ocean">Ocean</button><button data-v="glass">Glass</button></div></div>
+      <div class="sfa-pop-acts"><button type="button" class="sfa-btn" data-act="pgn">Export PGN</button><button type="button" class="sfa-btn" data-act="puzzles">Puzzles</button><button type="button" class="sfa-btn" data-act="stats">Stats</button></div>
     </div>`;
   document.documentElement.appendChild(dock);
   const $d = (s) => dock.querySelector(s);
@@ -663,7 +668,7 @@
   const pop = $d('.sfa-pop');
   function syncPop() {
     for (const seg of pop.querySelectorAll('.sfa-seg'))
-      for (const b of seg.children) b.classList.toggle('sfa-on', seg.dataset.k === 'arrowTheme' ? b.dataset.v === settings.arrowTheme : +b.dataset.v === +settings[seg.dataset.k]);
+      for (const b of seg.children) b.classList.toggle('sfa-on', isNaN(+b.dataset.v) ? b.dataset.v === settings[seg.dataset.k] : +b.dataset.v === +settings[seg.dataset.k]);
     $d('#sfa-sw4').checked = settings.hintMode === 'hint';
     $d('#sfa-sw5').checked = settings.hover !== false;
     $d('#sfa-sw2').checked = settings.explain !== false;
@@ -674,10 +679,11 @@
   pop.addEventListener('click', (e) => {
     e.stopPropagation();
     const b = e.target.closest('.sfa-seg button');
-    if (b) chrome.storage.sync.set({ [b.parentNode.dataset.k]: b.parentNode.dataset.k === 'arrowTheme' ? b.dataset.v : +b.dataset.v });
+    if (b) chrome.storage.sync.set({ [b.parentNode.dataset.k]: isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v });
     const a = e.target.closest('[data-act]');
     if (a && a.dataset.act === 'pgn') exportPgn();
     if (a && a.dataset.act === 'puzzles') chrome.runtime.sendMessage({ type: 'open-puzzles' }).catch(() => {});
+    if (a && a.dataset.act === 'stats') chrome.runtime.sendMessage({ type: 'open-stats' }).catch(() => {});
   });
   $d('#sfa-sw4').addEventListener('change', (e) => chrome.storage.sync.set({ hintMode: e.target.checked ? 'hint' : 'full' }));
   $d('#sfa-sw5').addEventListener('change', (e) => chrome.storage.sync.set({ hover: e.target.checked }));
@@ -912,6 +918,7 @@
   function renderDock() {
     postCoach(false);
     sw.checked = !!settings.enabled;
+    for (const t of ['midnight', 'glass', 'ocean']) dock.classList.toggle('sfa-theme-' + t, settings.panelTheme === t);
     if (!pop.hidden) syncPop();
     const best = lines[1];
     const shown = settings.multipv || 1;
@@ -980,8 +987,101 @@
     }
     $d('.sfa-eco').style.display = eco || tr ? '' : 'none';
     $d('.sfa-trainer').style.display = tr ? '' : 'none';
+    // threat, tablebase and repertoire rows
+    const xh = settings.enabled && pos ? extraHtml() : '';
+    if (xh !== extraSig) { $d('.sfa-extra').innerHTML = xh; extraSig = xh; }
+    $d('.sfa-extra').style.display = xh ? '' : 'none';
     if (view === 'review') renderReview();
   }
+
+  // ================================================================ v7 features
+  let extraSig = '';
+  const sideName = (c) => (c === 'w' ? 'White' : 'Black');
+  const countPieces = (fen) => fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').length;
+  // ---- threat view: what would the opponent do if it were their move?
+  let threat = null, threatFen = '';
+  function cpOf(l) { return l.mate !== null && l.mate !== undefined ? (l.mate > 0 ? 10000 - l.mate : -10000 - l.mate) : l.cp || 0; }
+  async function maybeThreat() {
+    if (settings.threats === false || !pos || threatFen === pos.fen) return;
+    const best = lines[1];
+    if (!best || !(searchDone || best.depth >= Math.min(14, settings.depth))) return;
+    const fen = pos.fen;
+    threatFen = fen; threat = null;
+    let g; try { g = new Chess(fen); } catch (_) { return; }
+    if (g.inCheck() || g.isGameOver()) return;
+    const f = fen.split(' ');
+    f[1] = f[1] === 'w' ? 'b' : 'w'; f[3] = '-';
+    const nf = f.join(' ');
+    try { new Chess(nf); } catch (_) { return; }
+    const r = await runJob({ fen: nf, depth: 10, multipv: 1, timeout: 8000 });
+    if (!pos || pos.fen !== fen || !r || !r.lines || !r.lines[1] || !r.lines[1].pv || !r.lines[1].pv[0]) return;
+    const t = r.lines[1], now = -cpOf(best), gain = cpOf(t) - now;
+    if (gain < 120 && !(t.mate > 0)) { render(); return; }
+    threat = { fen, uci: t.pv[0], san: uciToSan(nf, t.pv[0]), gain, mate: t.mate > 0 ? t.mate : null, by: f[1] };
+    render();
+  }
+  // ---- endgame tablebase (7 pieces or fewer, no castling)
+  const tbCache = new Map();
+  function maybeTablebase() {
+    if (!pos || countPieces(pos.fen) > 7 || pos.fen.split(' ')[2] !== '-' || tbCache.has(pos.fen)) return;
+    const fen = pos.fen;
+    tbCache.set(fen, null);
+    chrome.runtime.sendMessage({ type: 'tablebase', fen }).then((r) => {
+      if (r && r.ok && r.data) { tbCache.set(fen, r.data); if (pos && pos.fen === fen) renderDock(); }
+    }).catch(() => {});
+  }
+  // ---- repertoire: moves you want to play, saved per position
+  let repBook = {}, repWarn = null, lastPosFen = '';
+  chrome.storage.local.get({ sfaRep: {} }, (l) => { repBook = l.sfaRep || {}; });
+  chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && c.sfaRep) { repBook = c.sfaRep.newValue || {}; extraSig = ''; renderDock(); } });
+  function playedBetween(a, b) {
+    try {
+      const g = new Chess(a), want = b.split(' ').slice(0, 2).join(' ');
+      for (const m of g.moves({ verbose: true })) { g.move(m); const hit = g.fen().split(' ').slice(0, 2).join(' ') === want; g.undo(); if (hit) return m.san; }
+    } catch (_) {}
+    return null;
+  }
+  function trackRepertoire() {
+    if (!pos || pos.fen === lastPosFen) return;
+    const prev = lastPosFen;
+    lastPosFen = pos.fen;
+    repWarn = null;
+    const e = prev && repBook[bookKey(prev)];
+    if (!e || !e.m.length) return;
+    const san = playedBetween(prev, pos.fen);
+    if (san && !e.m.includes(san) && e.c === stmOf(prev)) repWarn = { san, want: e.m };
+  }
+  function saveRep(san) {
+    const k = bookKey(pos.fen), e = repBook[k] || { m: [], c: pos.stm, name: openingName || '' };
+    if (!e.m.includes(san)) e.m.push(san);
+    repBook = { ...repBook, [k]: e };
+    chrome.storage.local.set({ sfaRep: repBook });
+  }
+  function extraHtml() {
+    let h = '';
+    if (threat && threat.fen === pos.fen && settings.threats !== false) {
+      const what = threat.mate ? `mate in ${threat.mate}` : `about ${(threat.gain / 100).toFixed(1)} pawns`;
+      h += `<div class="sfa-x sfa-x-threat"><span class="sfa-x-ic">⚠</span><div><b>Threat</b><span>${sideName(threat.by)} threatens <em>${esc(threat.san)}</em>, worth ${what} if you ignore it.</span></div></div>`;
+    }
+    const tb = tbCache.get(pos.fen);
+    if (tb && tb.category) {
+      const me = sideName(pos.stm), them = sideName(pos.stm === 'w' ? 'b' : 'w');
+      const cat = { win: `${me} wins`, loss: `${them} wins`, draw: 'Draw', 'cursed-win': 'Draw (50-move rule)', 'blessed-loss': 'Draw (50-move rule)', 'maybe-win': `${me} probably wins`, 'maybe-loss': `${them} probably wins` }[tb.category] || tb.category;
+      const dist = tb.dtm ? ` · mate in ${Math.abs(Math.ceil(tb.dtm / 2))}` : tb.dtz ? ` · ${Math.abs(tb.dtz)} moves to reset` : '';
+      const bm = tb.moves && tb.moves[0] ? `Perfect play: <em>${esc(tb.moves[0].san)}</em>` : '';
+      h += `<div class="sfa-x sfa-x-tb"><span class="sfa-x-ic">♜</span><div><b>Tablebase · ${esc(cat)}${dist}</b><span>${bm || 'Solved position.'}</span></div></div>`;
+    }
+    if (repWarn) h += `<div class="sfa-x sfa-x-warn"><span class="sfa-x-ic">📘</span><div><b>Left your repertoire</b><span>You played <em>${esc(repWarn.san)}</em>; your line is <em>${esc(repWarn.want.join(', '))}</em>.</span></div></div>`;
+    const e = repBook[bookKey(pos.fen)];
+    const best = lines[1] && lines[1].pv && lines[1].pv[0] ? uciToSan(pos.fen, lines[1].pv[0]) : '';
+    if (e && e.m.length) h += `<div class="sfa-x sfa-x-rep"><span class="sfa-x-ic">📘</span><div><b>Your repertoire</b><span>${e.m.map((m) => `<em>${esc(m)}</em>`).join(' · ')}</span></div>${best && !e.m.includes(best) ? `<button type="button" class="sfa-x-btn" data-rep="${esc(best)}">＋ ${esc(best)}</button>` : ''}</div>`;
+    else if (best && countPieces(pos.fen) > 20) h += `<div class="sfa-x sfa-x-add"><button type="button" class="sfa-x-btn" data-rep="${esc(best)}">＋ Add ${esc(best)} to my repertoire</button></div>`;
+    return h;
+  }
+  dock.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rep]');
+    if (b && pos) { e.stopPropagation(); saveRep(b.dataset.rep); }
+  });
 
   // ================================================================ v6 features
   // ---------------------------------------------------------------- extra engine jobs
@@ -1049,6 +1149,8 @@
   }
   function bestColorFor(cls) {
     if (settings.bestColor) return settings.bestColor;
+    const pal = PALETTES[settings.arrowTheme];
+    if (pal && cls !== 'brilliant' && cls !== 'great') return pal[0];
     return CLASS_COLOR[cls === 'book' ? 'best' : cls || 'best'];
   }
   // the image of a piece of this colour and type, borrowed from the board (so it matches your piece set)
@@ -1316,7 +1418,9 @@
     }
     computeReview(myReview);
     myReview.running = false;
+    myReview.gk = myReview.key.split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
     savePuzzles(myReview);
+    saveGame(myReview);
     chime('done');
     renderReview();
   }
@@ -1366,16 +1470,61 @@
     rv.acc = { w: accOf('w'), b: accOf('b') };
     rv.counts = { w: {}, b: {} };
     res.forEach((r, i) => { const c = rv.moves[i].color; rv.counts[c][r.cls] = (rv.counts[c][r.cls] || 0) + 1; });
+    // key moments: the biggest swings, plus brilliant moves
+    const km = res.map((r, i) => ({ i, w: r.cls === 'brilliant' ? 40 : r.cls === 'great' ? 12 : r.loss }))
+      .filter((x) => x.w >= 8).sort((a, b) => b.w - a.w).slice(0, 5).map((x) => x.i).sort((a, b) => a - b);
+    rv.keyMoments = km;
+  }
+  // a summary of every reviewed game, for the Stats page
+  function saveGame(rv) {
+    if (!rv.results || !rv.acc) return;
+    const last = rv.fens[rv.fens.length - 1];
+    let result = '*';
+    try { const g = new Chess(last); if (g.isCheckmate()) result = stmOf(last) === 'w' ? '0-1' : '1-0'; else if (g.isGameOver()) result = '1/2-1/2'; } catch (_) {}
+    let opening = '';
+    for (let i = Math.min(rv.fens.length - 1, 30); i >= 0; i--) { const o = OPENINGS[bookKey(rv.fens[i])]; if (o) { opening = o[1]; break; } }
+    const g = { id: rv.gk, date: Date.now(), site: SITE, url: location.href, side: rv.side, acc: rv.acc, counts: rv.counts, opening, plies: rv.moves.length, result };
+    chrome.storage.local.get({ sfaGames: [] }, (l) => {
+      const list = [g, ...l.sfaGames.filter((x) => x.id !== g.id)].slice(0, 500);
+      chrome.storage.local.set({ sfaGames: list });
+    });
+  }
+  // plain-English coach note for a reviewed move
+  function coachNote(rv, i) {
+    const r = rv.results[i], m = rv.moves[i], before = rv.evals[i], after = rv.evals[i + 1];
+    const who = m.color === 'w' ? 'White' : 'Black', opp = m.color === 'w' ? 'Black' : 'White';
+    const pct = (x) => Math.round(x) + '%';
+    const myB = m.color === 'w' ? whiteWinAt(rv, i) : 100 - whiteWinAt(rv, i);
+    const myA = m.color === 'w' ? whiteWinAt(rv, i + 1) : 100 - whiteWinAt(rv, i + 1);
+    let bestTxt = '';
+    try {
+      if (before && before.lines && Explain) { const e = Explain.explain(rv.fens[i], before.lines, { openings: OPENINGS }); if (e) bestTxt = e.text; }
+    } catch (_) {}
+    const out = [];
+    if (r.cls === 'book') out.push(`${m.san} is a known opening move.`);
+    else if (['best', 'brilliant', 'great'].includes(r.cls)) out.push(bestTxt || `${m.san} is the engine's top choice.`);
+    else if (r.cls === 'excellent' || r.cls === 'good') {
+      out.push(`${m.san} keeps things about level with the best move${r.bestSan ? ` (${r.bestSan})` : ''}.`);
+    } else {
+      out.push(`${m.san} drops ${who}'s winning chances from ${pct(myB)} to ${pct(myA)}.`);
+      const rep2 = after && after.lines && after.lines[1] && after.lines[1].pv && after.lines[1].pv[0];
+      if (rep2) { const rs = uciToSan(rv.fens[i + 1], rep2); if (rs) out.push(`${opp} can answer with ${rs}.`); }
+      if (r.bestSan) out.push(`Better was ${r.bestSan}.` + (bestTxt ? ' ' + bestTxt : ''));
+    }
+    return out.join(' ');
   }
 
   // ---------------------------------------------------------------- puzzles from your mistakes
   function savePuzzles(rv) {
     if (!rv.results) return;
     const add = [];
+    rv.puzzleIds = {};
     rv.results.forEach((r, i) => {
       if (rv.moves[i].color !== rv.side || !['mistake', 'blunder', 'miss'].includes(r.cls) || !r.best) return;
       const l = rv.evals[i].lines[1];
-      add.push({ id: (rv.fens[i] + r.best).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36), fen: rv.fens[i], pv: (l.pv || [r.best]).slice(0, 6), bestSan: r.bestSan, played: rv.moves[i].san, cls: r.cls, moveNo: Math.floor(i / 2) + 1, date: Date.now(), site: SITE, url: location.href, solved: 0, tries: 0 });
+      const pid = (rv.fens[i] + r.best).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+      rv.puzzleIds[i] = pid;
+      add.push({ id: pid, gk: rv.gk, fen: rv.fens[i], pv: (l.pv || [r.best]).slice(0, 6), bestSan: r.bestSan, played: rv.moves[i].san, cls: r.cls, moveNo: Math.floor(i / 2) + 1, date: Date.now(), site: SITE, url: location.href, solved: 0, tries: 0 });
     });
     rv.puzzles = add.length;
     if (!add.length) return;
@@ -1471,12 +1620,23 @@
         h += `<div class="sfa-rv-row"><span class="sfa-rv-name" style="color:${RC[c]}">${RL[c]}</span><span class="sfa-rv-n" style="color:${RC[c]}">${rv.counts.w[c] || 0}</span><span class="sfa-rv-ic2">${RICON[c]}</span><span class="sfa-rv-n" style="color:${RC[c]}">${rv.counts.b[c] || 0}</span></div>`;
       }
       h += '</div>';
+      if (rv.keyMoments && rv.keyMoments.length) {
+        h += '<div class="sfa-km"><div class="sfa-km-hd">Key moments</div>';
+        for (const i of rv.keyMoments) {
+          const r = rv.results[i], m = rv.moves[i];
+          h += `<button type="button" class="sfa-km-it${rv.sel === i ? ' sfa-on' : ''}" data-i="${i}" style="--c:${RC[r.cls]}"><i>${RICON[r.cls]}</i><b>${Math.floor(i / 2) + 1}${m.color === 'w' ? '.' : '...'} ${esc(m.san)}</b><span>${RL[r.cls]}</span></button>`;
+        }
+        h += '</div>';
+      }
       if (rv.sel >= 0) {
         const r = rv.results[rv.sel], m = rv.moves[rv.sel];
         const no = Math.floor(rv.sel / 2) + 1 + (m.color === 'w' ? '.' : '...');
         const verb = { brilliant: 'is brilliant', great: 'is a great move', best: 'is best', excellent: 'is excellent', good: 'is good', book: 'is a book move', inaccuracy: 'is an inaccuracy', mistake: 'is a mistake', miss: 'is a miss', blunder: 'is a blunder' }[r.cls];
         h += `<div class="sfa-rv-sel"><span class="sfa-fb-icon">${RICON[r.cls]}</span><div><b style="color:${RC[r.cls]}">${no} ${esc(m.san)} ${verb}</b>` +
-          (r.bestSan && !['best', 'brilliant', 'great', 'book'].includes(r.cls) ? `<span>${esc(r.bestSan)} was best</span>` : '') + `</div></div>`;
+          (r.bestSan && !['best', 'brilliant', 'great', 'book'].includes(r.cls) ? `<span>${esc(r.bestSan)} was best</span>` : '') +
+          `<p class="sfa-rv-note">${esc(coachNote(rv, rv.sel))}</p>` +
+          (rv.puzzleIds && rv.puzzleIds[rv.sel] ? `<button type="button" class="sfa-btn sfa-btn-primary sfa-btn-sm" data-act="retry" data-id="${rv.puzzleIds[rv.sel]}">↻ Retry this move</button>` : '') +
+          `</div></div>`;
       }
       h += '<div class="sfa-rv-moves">';
       for (let i = 0; i < rv.moves.length; i += 2) {
@@ -1490,14 +1650,15 @@
       }
       h += '</div>';
       h += `<div class="sfa-rv-actions"><button type="button" class="sfa-btn" data-act="pgn">Export PGN</button>` +
-        `<button type="button" class="sfa-btn" data-act="puzzles">Practice mistakes${rv.puzzles ? ` (${rv.puzzles})` : ''}</button>` +
+        `<button type="button" class="sfa-btn${rv.puzzles ? ' sfa-btn-primary' : ''}" data-act="retryall">↻ Retry mistakes${rv.puzzles ? ` (${rv.puzzles})` : ''}</button>` +
+        `<button type="button" class="sfa-btn" data-act="stats">Stats</button>` +
         `<button type="button" class="sfa-btn" data-act="start">Review again</button></div>`;
     }
     if (h !== rvSig) { rvBox.innerHTML = h; rvSig = h; }
   }
   rvBox.addEventListener('click', (e) => {
     e.stopPropagation();
-    const b = e.target.closest('[data-act], .sfa-rv-mv, .sfa-graph');
+    const b = e.target.closest('[data-act], .sfa-rv-mv, .sfa-km-it, .sfa-graph');
     if (!b) return;
     if (b.classList.contains('sfa-graph')) {
       if (!review || !review.results) return;
@@ -1509,12 +1670,19 @@
       if (el) el.scrollIntoView({ block: 'nearest' });
       return;
     }
-    if (b.classList.contains('sfa-rv-mv')) { review.sel = +b.dataset.i; renderReview(); return; }
+    if (b.classList.contains('sfa-rv-mv') || b.classList.contains('sfa-km-it')) {
+      review.sel = +b.dataset.i; renderReview();
+      const el = rvBox.querySelector('.sfa-rv-mv.sfa-on'); if (el) el.scrollIntoView({ block: 'nearest' });
+      return;
+    }
     const act = b.dataset.act;
     if (act === 'start') startReview();
     else if (act === 'cancel') { review = null; jobQueue.length = 0; renderReview(); }
     else if (act === 'pgn') exportPgn();
     else if (act === 'puzzles') chrome.runtime.sendMessage({ type: 'open-puzzles' }).catch(() => {});
+    else if (act === 'retry') chrome.runtime.sendMessage({ type: 'open-puzzles', id: b.dataset.id }).catch(() => {});
+    else if (act === 'retryall') chrome.runtime.sendMessage({ type: 'open-puzzles', game: review.gk }).catch(() => {});
+    else if (act === 'stats') chrome.runtime.sendMessage({ type: 'open-stats' }).catch(() => {});
   });
 
   // ---------------------------------------------------------------- render
@@ -1529,6 +1697,9 @@
       return;
     }
     updateExplanation();
+    trackRepertoire();
+    maybeTablebase();
+    maybeThreat();
     const cls = expl && expl.uci === (lines[1] && lines[1].pv[0]) ? expl.cls : null;
     // a chime when Stockfish finds a brilliant or great move
     if ((cls === 'brilliant' || cls === 'great') && chimeKey !== pos.fen && !hintHidden()) { chimeKey = pos.fen; chime(cls); }
@@ -1554,13 +1725,15 @@
     const list = [];
     for (let k = settings.multipv || 1; k >= 1; k--) {
       const l = lines[k];
-      if (k === 1 && expl && expl.threat && settings.threats !== false && cls)
-        list.push({ uci: expl.threat, color: THREAT_COLOR, opacity: 0.7, width: 10, threat: true });
+      if (k === 1 && settings.threats !== false) {
+        const tu = expl && expl.threat && cls ? expl.threat : threat && threat.fen === pos.fen ? threat.uci : null;
+        if (tu) list.push({ uci: tu, color: THREAT_COLOR, opacity: 0.75, width: 10, threat: true });
+      }
       if (!l || !l.pv[0]) continue;
       const best = k === 1;
       list.push({
         uci: l.pv[0],
-        color: best ? bestColorFor(cls) : ARROW_ALT[k - 2],
+        color: best ? bestColorFor(cls) : (PALETTES[settings.arrowTheme] || [0].concat(ARROW_ALT))[k - 1],
         opacity: best ? 0.95 : 0.7,
         width: best ? 17 : 12,
         best,
