@@ -240,7 +240,7 @@ body{padding-left:146px}
   <div class="side-cta">
     <button class="btn app-dl" data-app-install type="button"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M11 3h2v9.6l3.3-3.3 1.4 1.4-5.7 5.7-5.7-5.7 1.4-1.4 3.3 3.3zM4 18h16v2H4z"/></svg>Download as an app</button>
     <a class="btn" href="#play">Analyze</a>
-    <a class="btn gray" href="#extension">Get v7.6</a>
+    <a class="btn gray" href="#extension">Get v7.7</a>
   </div>
   <div class="side-foot">Free · runs in your browser · Stockfish 19</div>
 </aside>
@@ -519,7 +519,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 </style>
 <main id="v-extension" class="view"><div class="wrap">
   <div class="page-head">
-    <h1>Stockfish Arrow <span class="vtag">v7.6</span> for Chrome</h1>
+    <h1>Stockfish Arrow <span class="vtag">v7.7</span> for Chrome</h1>
     <p>Stockfish 19 on Chess.com, Lichess and now any chess board in a tab, like Discord's Chess in the Park: best-move arrows that explain why each move is best, an eval bar, Game Review, puzzles made from your own mistakes, and an AI Coach you can ask anything. No extension needed for this site's own board.</p>
   </div>
 
@@ -562,7 +562,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
   </div>
 
   <div class="steps">
-    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow-v7.6.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
+    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow-v7.7.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
     <div class="step"><h3>Open Chrome's extensions page</h3><p>Type <code>chrome://extensions</code> in the address bar (websites aren't allowed to link there) and turn on <b>Developer mode</b> in the top right.</p>
       <div class="acts"><button class="btn small gray" data-copy="chrome://extensions">Copy chrome://extensions</button><span class="dlmsg" data-copied></span></div></div>
     <div class="step"><h3>Load the extension</h3><p>Click <b>Load unpacked</b> and pick the <b>inner</b> <code>stockfish-arrow</code> folder, the one with <code>manifest.json</code> inside.</p>
@@ -697,7 +697,13 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 <main id="v-changelog" class="view"><div class="wrap"><div class="cl">
   <h1>What's new</h1>
   <p>Every update to Stockfish Arrow and this site.</p>
-  <div class="rel new"><h2>v7.6 <span class="tag">Latest</span></h2><time>December 2026</time><ul>
+  <div class="rel new"><h2>v7.7 <span class="tag">Latest</span></h2><time>December 2026</time><ul>
+    <li><b>HDR bloom.</b> Bright effects now go through two blur passes at once — a wide soft under-glow plus a tight bright core — for a deeper, more cinematic halo than before.</li>
+    <li><b>Camera punch.</b> A big capture or a checkmate gives the board a quick, subtle zoom-in snap, like an impact hit in a game cutscene.</li>
+    <li><b>Living best-move arrow.</b> A pulse of light now travels along the suggested move's arrow, so it reads as a live hint instead of a static line.</li>
+    <li><b>Brilliant and Great moves get a moment.</b> Finding one now plays its own board-level burst in the move's colour, timed with the little badge that lands on the square — Brilliant gets the full teal starburst.</li>
+  </ul></div>
+  <div class="rel"><h2>v7.6</h2><time>December 2026</time><ul>
     <li><b>Download as an app.</b> Install Stockfish Arrow from this site on Windows, Mac or Chromebook. It opens in its own window from your apps or shelf, and works offline once installed.</li>
     <li><b>Connect to Chess.com, no extension needed.</b> Click Connect, pick your Chess.com tab, and Stockfish follows the game live with the best move, arrows, eval and why. "Connect another game" works with any window, like Discord.</li>
     <li><b>Float on top.</b> Pops the board and best move into a small window that stays above your game.</li>
@@ -2473,7 +2479,7 @@ async function buildAndSave(kind) {
       (m) => { bar.style.width = (50 + m.percent / 2) + '%'; });
     bar.style.width = '100%';
     msg.textContent = 'Confirm the download to save the file.';
-    await api.save({ filename: kind === 'full' ? 'stockfish-arrow-v7.6.zip' : 'stockfish-arrow-v7.6-lite.zip', data: blob });
+    await api.save({ filename: kind === 'full' ? 'stockfish-arrow-v7.7.zip' : 'stockfish-arrow-v7.7-lite.zip', data: blob });
     msg.textContent = 'Saved. Now follow the steps below.';
   } catch (e) {
     const code = e && e.code;

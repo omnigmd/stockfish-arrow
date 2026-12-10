@@ -391,6 +391,13 @@
     badgeLayer.innerHTML = cls && !onlyFrom
       ? `<div class="sfa-badge sfa-badge-${cls}" style="left:${b.left + 12.5}%;top:${b.top}%" title="${CLASS_LABEL[cls]}">${CLASS_ICON[cls]}</div>`
       : '';
+    // give the badge's first appearance a board-level moment to go with it, instead of just
+    // popping the little SVG in silently — brilliant moves also get the full starburst
+    if (cls && !onlyFrom && !sameMove && vfxOn() && globalThis.SFA_VFX) {
+      const [bx, by] = squareCenter(move.slice(2, 4));
+      if (cls === 'brilliant') { SFA_VFX.brilliant(bx, by); }
+      else if (cls === 'great') { SFA_VFX.badge(bx, by, CLASS_COLOR.great, true); }
+    }
   }
 
 
@@ -659,7 +666,7 @@
     }
     const bigCap = m.captured === 'q' || m.captured === 'r';
     if (capSq) {
-      if (vfx) { const [x, y] = at(capSq); VFX.capture(x, y, capSide, { big: bigCap }); }
+      if (vfx) { const [x, y] = at(capSq); VFX.capture(x, y, capSide, { big: bigCap }); if (bigCap && VFX.punch) VFX.punch(0.018, 0.3); }
       if (sfx) SFX.play(bigCap ? 'capture-big' : 'capture', { pan: panOf(capSq) });
     } else if (m.flags.includes('k') || m.flags.includes('q')) {
       const rank = m.from[1], rookFrom = (m.flags.includes('k') ? 'h' : 'a') + rank, rookTo = (m.flags.includes('k') ? 'f' : 'd') + rank;
@@ -677,7 +684,7 @@
     }
     if (mate && king) {
       setTimeout(() => {
-        if (vfx) { const [x, y] = at(king); VFX.mate(x, y); }
+        if (vfx) { const [x, y] = at(king); VFX.mate(x, y); if (VFX.punch) VFX.punch(0.05, 0.6); }
         mateBadge(king);
       }, 140);
       if (sfx) SFX.play('mate', { delay: 0.12 });
@@ -1391,6 +1398,7 @@
     } catch (_) {}
   }
   let chimeKey = '';
+  let flowKey = '';
 
   // ---------------------------------------------------------------- hint levels
   let revealed = false; // in "hint first" mode the move only shows after you ask for it
@@ -1906,6 +1914,17 @@
     const bm = lines[1] && lines[1].pv[0];
     if (settings.fxOutline === false) setPieceGlow(null);
     else setPieceGlow(bm ? bm.slice(0, 2) : null, bestColorFor(cls), bm && pieceElAt(bm.slice(2, 4)) ? bm.slice(2, 4) : null);
+    // a short pulse of light travels the best-move arrow once per new suggestion, so the line
+    // reads as a living hint rather than a static mark — not on every render, just when it changes
+    const fk = (bm || '') + '|' + flipped;
+    if (bm && fk !== flowKey && vfxOn() && VFX.arrowFlow && !hintHidden()) {
+      flowKey = fk;
+      const a = squareCenter(bm.slice(0, 2)), b = squareCenter(bm.slice(2, 4));
+      const df = Math.abs(FILES.indexOf(bm[0]) - FILES.indexOf(bm[2])), dr = Math.abs(+bm[1] - +bm[3]);
+      const knight = (df === 1 && dr === 2) || (df === 2 && dr === 1);
+      const path = knight ? [a, Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? [b[0], a[1]] : [a[0], b[1]], b] : [a, b];
+      VFX.arrowFlow(path, bestColorFor(cls));
+    } else if (!bm) flowKey = '';
     if (settings.showEval) renderDock();
   }
 

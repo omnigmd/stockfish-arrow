@@ -68,21 +68,34 @@
   let canvas = null, ctx = null, host = null, dpr = 1, px = 1;
   let parts = [], fx = [], raf = 0, last = 0, timeScale = 1, slowUntil = 0;
   let shakeAmp = 0, shakeT = 0;
-  // bloom: the frame is copied to a quarter-size canvas, blurred, and added back on top,
-  // so every bright thing gets a soft cinematic halo
-  let bloom = null, bctx = null;
+  let punchAmt = 0, punchT = 0, punchDur = 0.001;
+  // HDR bloom: the frame is copied down to TWO smaller canvases at different scales and blurs,
+  // then both are added back on top — a tight hot-core halo plus a big soft glow underneath it,
+  // the way a real camera bloom looks, instead of one single uniform blur radius
+  let bloom = null, bctx = null, bloom2 = null, bctx2 = null;
   function bloomPass(W, H) {
     if (!bloom) { bloom = document.createElement('canvas'); bctx = bloom.getContext('2d'); }
+    if (!bloom2) { bloom2 = document.createElement('canvas'); bctx2 = bloom2.getContext('2d'); }
     const bw = Math.max(1, W >> 2), bh = Math.max(1, H >> 2);
+    const bw2 = Math.max(1, W >> 4), bh2 = Math.max(1, H >> 4);
     if (bloom.width !== bw || bloom.height !== bh) { bloom.width = bw; bloom.height = bh; }
+    if (bloom2.width !== bw2 || bloom2.height !== bh2) { bloom2.width = bw2; bloom2.height = bh2; }
     bctx.globalCompositeOperation = 'copy';
     bctx.filter = 'blur(3px)';
     bctx.drawImage(canvas, 0, 0, bw, bh);
     bctx.filter = 'none';
+    bctx2.globalCompositeOperation = 'copy';
+    bctx2.filter = 'blur(2px)';
+    bctx2.drawImage(canvas, 0, 0, bw2, bh2);
+    bctx2.filter = 'none';
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.5;
     ctx.imageSmoothingQuality = 'high';
+    // wide, soft under-glow first…
+    ctx.globalAlpha = 0.4;
+    ctx.drawImage(bloom2, 0, 0, W, H);
+    // …then the tighter, brighter core on top
+    ctx.globalAlpha = 0.45;
     ctx.drawImage(bloom, 0, 0, W, H);
     ctx.globalAlpha = 1;
   }
@@ -160,10 +173,13 @@
       p.t += dt;
       if (p.delay > 0) { p.delay -= dt; next.push(p); continue; }
       if (p.t > p.life) { if (p.onDie) p.onDie(p); continue; }
-      p.vx *= Math.pow(p.drag, dt * 60);
-      p.vy = p.vy * Math.pow(p.drag, dt * 60) + p.g * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
+      if (p.step) p.step(p, p.t / p.life); // custom motion (e.g. following a path) instead of free physics
+      else {
+        p.vx *= Math.pow(p.drag, dt * 60);
+        p.vy = p.vy * Math.pow(p.drag, dt * 60) + p.g * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
       p.rot += p.vr * dt;
       if (p.trail) { p.trail.push(p.x, p.y); if (p.trail.length > p.trailLen * 2) p.trail.splice(0, 2); }
       DRAW[p.kind](p, p.t / p.life);
@@ -182,7 +198,17 @@
       host.style.translate = `${(Math.sin(shakeT * 91) * s).toFixed(2)}px ${(Math.cos(shakeT * 73) * s).toFixed(2)}px`;
     } else if (host && host.style.translate) { host.style.removeProperty('translate'); shakeAmp = 0; }
 
-    if (parts.length || fx.length || shakeAmp > 0.05) raf = requestAnimationFrame(tick);
+    // camera punch: a quick zoom-in-then-settle on big moments. `translate` and `scale` are
+    // independent CSS properties, so this layers cleanly on top of the shake above.
+    if (punchAmt > 0.001 && host) {
+      punchT += dt;
+      const k = Math.min(1, punchT / punchDur);
+      const ease = k < 0.3 ? k / 0.3 : (1 - k) / 0.7; // snap in fast, settle back out slower
+      host.style.scale = String(1 + punchAmt * ease);
+      if (k >= 1) { punchAmt = 0; host.style.removeProperty('scale'); }
+    }
+
+    if (parts.length || fx.length || shakeAmp > 0.05 || punchAmt > 0.001) raf = requestAnimationFrame(tick);
     else ctx.clearRect(-1e4, -1e4, 2e4, 2e4);
   }
 
@@ -352,6 +378,7 @@
     });
   }
   function shake(amount) { if (!reduced()) { shakeAmp = Math.max(shakeAmp, amount); shakeT = 0; } }
+  function punch(amount, dur = 0.3) { if (!reduced() && host) { punchAmt = Math.max(punchAmt, amount); punchDur = dur; punchT = 0; start(); } }
   function smoke(x, y, n, tint = 'none', a = 0.55) {
     for (let i = 0; i < n; i++) {
       const ang = rnd(0, TAU), sp = rnd(10, 55);
@@ -368,7 +395,7 @@
   }
 
   // ------------------------------------------------------------ the effects
-  const api = { attach, clear };
+  const api = { attach, clear, punch };
 
   api.land = (x, y) => {
     if (reduced()) return;
@@ -484,6 +511,42 @@
     if (!reduced()) {
       burstSparks(x, y, 30, [teal, '#9ff5e2', '#ffffff'], 200, 520, { g: 120 });
       for (let i = 0; i < 16; i++) addPart({ kind: 'star', x: x + rnd(-90, 90), y: y + rnd(-90, 90), r: rnd(2.5, 5), c: i % 2 ? teal : '#ffffff', life: rnd(0.5, 1), rot: rnd(0, 1), a: 1, delay: rnd(0, 0.5) });
+    }
+    start();
+  };
+
+  // a Chess.com-style move-quality badge landing: the little "!!"/"!"/"??" circle already drawn in
+  // the DOM gets a one-time board-level moment to go with it — a soft colour bloom under the square,
+  // a quick ring, and a scatter of motes in the same colour so the badge actually feels like a payoff
+  api.badge = (x, y, color, big = false) => {
+    flash(x, y, big ? 95 : 65, color, 0.4, 0.8);
+    shockwave(x, y, big ? 100 : 70, color, 0.5, big ? 7 : 5);
+    squareGlow(x, y, color, 0.55, 0.3);
+    if (reduced()) { start(); return; }
+    burstSparks(x, y, big ? 22 : 12, [color, '#ffffff'], 120, big ? 320 : 220, { g: 180, life: 0.5 });
+    for (let i = 0; i < (big ? 10 : 5); i++) addPart({ kind: 'star', x: x + rnd(-30, 30), y: y + rnd(-30, 30), r: rnd(2, 3.4), c: i % 2 ? color : '#ffffff', life: rnd(0.5, 0.9), rot: rnd(0, 1), a: 1, delay: rnd(0, 0.3) });
+    start();
+  };
+
+  // a short pulse of light travelling along the best-move arrow, so the suggested line feels alive
+  // instead of a static arrow sitting on the board. `pts` is the same [[x,y],...] path trail() takes.
+  api.arrowFlow = (pts, color = '#81b64c') => {
+    if (reduced() || pts.length < 2) return;
+    let total = 0; const seg = [];
+    for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); total += d; }
+    const at = (dist) => {
+      for (let i = 0; i < seg.length; i++) {
+        if (dist <= seg[i] || i === seg.length - 1) { const f = seg[i] ? Math.min(1, dist / seg[i]) : 0; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]; }
+        dist -= seg[i];
+      }
+    };
+    const n = 3, life = 1.05;
+    for (let i = 0; i < n; i++) {
+      addPart({
+        kind: 'ember', x: pts[0][0], y: pts[0][1], r: 2.6, c: color, a: 0.9, life, delay: i * 0.3,
+        vx: 0, vy: 0, drag: 1, g: 0, trail: [], trailLen: 8,
+        step(p, k) { const xy = at(total * k); p.x = xy[0]; p.y = xy[1]; },
+      });
     }
     start();
   };
