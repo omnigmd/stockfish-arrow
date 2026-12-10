@@ -694,6 +694,8 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
     <li><b>Chess.com theme sync</b>: your board, piece set, square colours, highlight colour, background and sound set come across automatically from Chess.com. Change them in Chess.com's Board &amp; Pieces settings and Stockfish Arrow follows within seconds.</li>
     <li>The puzzles page, stats page, popup and this website use your synced board and pieces; puzzles also play your Chess.com sound set.</li>
     <li>Turn it off any time with <b>Use my Chess.com theme</b> in the popup.</li>
+    <li><b>Looks more like Chess.com</b>: the panel, tabs, move list (30px rows, selected-move underline) and the move buttons now use sizes and colours measured from Chess.com's analysis board.</li>
+    <li><b>New effects</b>: captured pieces burst into shards, checkmate sets off confetti with a gold ring and a red # on the mated king, and the eval bar glides with a glowing edge.</li>
     <li><b>Starting position</b> dropdown on the Analysis board: pick from 50 named openings (Italian, Sicilian Najdorf, London, Queen's Gambit, King's Indian and more) and its moves are played onto the board.</li>
   </ul></div>
   <div class="rel"><h2>v7.1</h2><time>December 2026</time><ul>
@@ -861,6 +863,39 @@ textarea:focus{outline:2px solid var(--green);border-color:transparent}
 .opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .opts input{accent-color:var(--green);width:16px;height:16px}
 .opts select{background:var(--raise);border:0;border-radius:5px;color:#fff;font:inherit;font-weight:700;padding:4px 6px}
+/* ---- v7.2 Chess.com-exact pass (values measured from chess.com/analysis) */
+.rp{background:#262523;border-radius:5px;box-shadow:0 1px 1px rgba(0,0,0,.2)}
+.rp-head{height:48px;background:rgba(0,0,0,.14);box-shadow:inset 0 -1px 0 rgba(255,255,255,.1);font-size:17px;font-weight:600;color:rgba(255,255,255,.85)}
+.ptabs{background:transparent}
+.ptabs button{height:56px;padding:7px 0;font-weight:600;font-size:14px;color:rgba(255,255,255,.72);background:rgba(0,0,0,.14);border-bottom:0;box-shadow:none;transition:background .12s,color .12s}
+.ptabs button:hover{color:#fff;background:rgba(0,0,0,.1)}
+.ptabs button.on{background:transparent;color:#fff;box-shadow:inset 0 -3px 0 var(--green)}
+.rp-sec{border-top:1px solid rgba(255,255,255,.06)}
+.lbl{font-size:12px;font-weight:600;color:rgba(255,255,255,.5);letter-spacing:.3px}
+.moves{background:transparent;border-radius:0;margin:0 -16px;max-height:330px}
+.mrow{grid-template-columns:43px 1fr 1fr;height:30px;padding-left:15px;font-size:13px;line-height:30px}
+.mrow:nth-child(odd){background:transparent}.mrow:nth-child(even){background:rgba(255,255,255,.02)}
+.mrow .no{color:rgba(255,255,255,.5);font-weight:700;text-align:left}
+.mv{margin:0;padding:0 4px;line-height:24px;height:24px;width:max-content;max-width:100%;color:rgba(255,255,255,.72);font-weight:700;border-radius:2px;border-bottom:3px solid transparent;box-sizing:content-box;transition:background .1s,color .1s}
+.mv:hover{background:rgba(255,255,255,.06);color:#fff}
+.mv.cur{background:rgba(255,255,255,.14);border-bottom-color:rgba(255,255,255,.1);box-shadow:none;color:#fff}
+.ctrls{gap:6px}
+.ctrls button{height:48px;border-radius:10px;background:linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.05));color:rgba(255,255,255,.85);font-size:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 2px rgba(0,0,0,.14),0 2px 4px rgba(0,0,0,.1);transition:background .12s,transform .08s}
+.ctrls button:hover{background:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.08));color:#fff}
+.ctrls button:active{transform:translateY(1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 1px 1px rgba(0,0,0,.14)}
+/* eval bar: glides, with a soft glowing edge where the colours meet */
+.evalbar .fill{transition:height .7s cubic-bezier(.22,1,.36,1)}
+.evalbar .fill::after{content:"";position:absolute;left:0;right:0;top:-2px;height:4px;background:linear-gradient(90deg,transparent,rgba(129,182,76,.9),transparent);box-shadow:0 0 10px 2px rgba(129,182,76,.55);opacity:.85}
+.evalbar.flip .fill::after{top:auto;bottom:-2px}
+/* board effects */
+.fx-shard{transform-box:fill-box;transform-origin:center;animation:fxShard .62s cubic-bezier(.15,.75,.35,1) both}
+@keyframes fxShard{0%{transform:translate(0,0) rotate(0) scale(1);opacity:1}100%{transform:translate(var(--dx),var(--dy)) rotate(var(--r)) scale(.3);opacity:0}}
+.fx-ring{animation:fxRing .45s ease-out both}@keyframes fxRing{from{transform:scale(.5);opacity:1}to{transform:scale(1.6);opacity:0}}
+.fx-conf{transform-box:fill-box;transform-origin:center;animation:fxConf 2.2s cubic-bezier(.2,.6,.4,1) both}
+@keyframes fxConf{0%{transform:translate(0,0) rotate(0);opacity:1}55%{transform:translate(calc(var(--dx)*.8),var(--dy)) rotate(calc(var(--r)*.6));opacity:1}100%{transform:translate(var(--dx),calc(var(--dy)*-.9 + 380px)) rotate(var(--r));opacity:0}}
+.fx-gold{animation:fxGold 1.2s ease-out 2 both}@keyframes fxGold{from{transform:scale(.6);opacity:1}to{transform:scale(1.9);opacity:0}}
+.fx-mate{animation:bPop .45s cubic-bezier(.2,.9,.3,1.6) .15s both}
+@media (prefers-reduced-motion:reduce){.fx-shard,.fx-conf,.fx-gold,.fx-ring{display:none}}
 @media (max-width:1040px){.az{grid-template-columns:1fr}.az-left{margin:0 auto;position:static}}
 </style>
 <main id="v-review" class="view"><div class="wrap">
@@ -1202,10 +1237,10 @@ function createBoard(host, cfg = {}) {
     `<radialGradient id="${uid}hf"><stop offset="0" stop-color="#b5e37a" stop-opacity=".6"/><stop offset=".65" stop-color="#81b64c" stop-opacity=".42"/><stop offset="1" stop-color="#6ea03c" stop-opacity=".55"/></radialGradient>` +
     `<radialGradient id="${uid}ht"><stop offset="0" stop-color="#a3d160" stop-opacity=".45"/><stop offset="1" stop-color="#81b64c" stop-opacity=".2"/></radialGradient>` +
     `<radialGradient id="${uid}dot" cx=".42" cy=".38" r=".65"><stop offset="0" stop-color="#f4ffe6"/><stop offset=".25" stop-color="#d8f5b0"/><stop offset=".55" stop-color="#a3d160"/><stop offset="1" stop-color="#5d8f34"/></radialGradient></defs>` +
-    '<g class="L-sq"></g><g class="L-hl"></g><g class="L-pc"></g><g class="L-dot"></g><g class="L-arr"></g><g class="L-ico"></g><g class="L-drag"></g>';
+    '<g class="L-sq"></g><g class="L-hl"></g><g class="L-pc"></g><g class="L-dot"></g><g class="L-arr"></g><g class="L-ico"></g><g class="L-fx"></g><g class="L-drag"></g>';
   host.appendChild(svg);
   const L = {};
-  for (const k of ['sq', 'hl', 'pc', 'dot', 'arr', 'ico', 'drag']) L[k] = svg.querySelector('.L-' + k);
+  for (const k of ['sq', 'hl', 'pc', 'dot', 'arr', 'ico', 'fx', 'drag']) L[k] = svg.querySelector('.L-' + k);
   const st = { flipped: null, o: null, lastFen: '', sel: null, dots: [], drag: null, map: {}, els: {}, cache: {}, arrKeys: new Set(), icoKey: '', noAnim: false };
 
   const sqXY = (sq) => {
@@ -1399,7 +1434,7 @@ function createBoard(host, cfg = {}) {
         if (best && anim && bd < 8) {
           best.used = true;
           const el = best.el;
-          if (el.dataset.id !== id) { el.setAttribute('href', '#pc-' + id); el.dataset.id = id; }
+          if (el.dataset.id !== id) { el.setAttribute('href', (SKIN && SKIN.pieces && SKIN.pieces[id]) || '#pc-' + id); el.dataset.id = id; }
           L.pc.appendChild(el); // on top while sliding
           el.classList.add('slide');
           el.style.transform = pieceTf(sq);
@@ -1409,12 +1444,46 @@ function createBoard(host, cfg = {}) {
         }
       }
     }
-    for (const g of free) if (!g.used) { const el = g.el; el.classList.add('gone'); setTimeout(() => el.remove(), anim ? 110 : 0); }
+    for (const g of free) if (!g.used) { const el = g.el; el.classList.add('gone'); setTimeout(() => el.remove(), anim ? 110 : 0); if (anim) captureBurst(g.sq, el.dataset.id[0]); }
     for (const sq of added) if (!placed[sq]) { const el = newPiece(next[sq], sq); L.pc.appendChild(el); placed[sq] = el; }
     for (const k in els) delete els[k];
     Object.assign(els, keep, placed);
     st.map = next;
     st.noAnim = false;
+  }
+
+  // ---- effects: shards fly off a captured piece; a gold burst + "#" badge on checkmate
+  function captureBurst(sq, side) {
+    const [x, y] = center(sq);
+    const cols = side === 'w' ? ['#ffffff', '#e8e6e1', '#c9c6bf'] : ['#3a3835', '#1e1d1b', '#5b5853'];
+    let h = `<circle class="fx-ring" cx="${x}" cy="${y}" r="30" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="5" style="transform-origin:${x}px ${y}px"/>`;
+    for (let i = 0; i < 14; i++) {
+      const t = (i / 14) * Math.PI * 2 + Math.random() * 0.4, d = 55 + Math.random() * 45, sz = 5 + Math.random() * 7;
+      h += `<rect class="fx-shard" x="${(x - sz / 2).toFixed(1)}" y="${(y - sz / 2).toFixed(1)}" width="${sz.toFixed(1)}" height="${sz.toFixed(1)}" rx="1.5" fill="${cols[i % 3]}" stroke="rgba(0,0,0,.35)" stroke-width="1"` +
+        ` style="--dx:${(Math.cos(t) * d).toFixed(1)}px;--dy:${(Math.sin(t) * d).toFixed(1)}px;--r:${Math.round(Math.random() * 540 - 270)}deg;animation-delay:${(Math.random() * 40).toFixed(0)}ms"/>`;
+    }
+    const g = document.createElementNS(SVGNS, 'g');
+    g.innerHTML = h;
+    L.fx.appendChild(g);
+    setTimeout(() => g.remove(), 900);
+  }
+  function celebrate(kingSq) {
+    if (!kingSq) return;
+    const [x, y] = center(kingSq);
+    const cols = ['#f7c631', '#81b64c', '#48c1f9', '#fa412d', '#ffffff', '#ffa459'];
+    let h = `<circle class="fx-gold" cx="${x}" cy="${y}" r="46" fill="none" stroke="#f7c631" stroke-width="8" style="transform-origin:${x}px ${y}px"/>`;
+    for (let i = 0; i < 60; i++) {
+      const sx = 400 + (Math.random() - 0.5) * 200, sy = 420, dx = (Math.random() - 0.5) * 900, dy = -(250 + Math.random() * 380);
+      h += `<rect class="fx-conf" x="${sx.toFixed(0)}" y="${sy}" width="${(8 + Math.random() * 8).toFixed(0)}" height="${(5 + Math.random() * 5).toFixed(0)}" fill="${cols[i % cols.length]}"` +
+        ` style="--dx:${dx.toFixed(0)}px;--dy:${dy.toFixed(0)}px;--r:${Math.round(Math.random() * 900)}deg;animation-delay:${(Math.random() * 180).toFixed(0)}ms"/>`;
+    }
+    const bx = Math.min(x + 36, 778), by = Math.max(y - 36, 22);
+    h += `<g class="fx-mate" style="transform-origin:${bx}px ${by}px"><circle cx="${bx}" cy="${by}" r="21" fill="#fa412d" stroke="#fff" stroke-width="3"/><text x="${bx}" y="${by + 8}" text-anchor="middle" font-size="24" font-weight="900" fill="#fff" font-family="-apple-system,'Segoe UI',Roboto,sans-serif">#</text></g>`;
+    const g = document.createElementNS(SVGNS, 'g');
+    g.innerHTML = h;
+    L.fx.appendChild(g);
+    setTimeout(() => { g.querySelectorAll('.fx-conf,.fx-gold').forEach((e) => e.remove()); }, 2600);
+    st.mateG = g;
   }
 
   function drawDots() {
@@ -1470,7 +1539,7 @@ function createBoard(host, cfg = {}) {
     const flipChanged = !!o.flipped !== st.flipped;
     st.flipped = !!o.flipped;
     const fenChanged = o.fen !== st.lastFen;
-    if (fenChanged) { st.lastFen = o.fen; st.sel = null; st.dots = []; }
+    if (fenChanged) { st.lastFen = o.fen; st.sel = null; st.dots = []; if (st.mateG) { st.mateG.remove(); st.mateG = null; } }
     st.o = o;
     if (flipChanged) { drawSquares(); st.cache.arrSig = null; st.cache.icoSig = null; }
     if (flipChanged || fenChanged) drawPieces(flipChanged || !Object.keys(st.els).length);
@@ -1576,6 +1645,7 @@ function createBoard(host, cfg = {}) {
   }
 
   const api = { set, svg, state: st, promo, redraw: () => { clearSel(); st.noAnim = true; if (st.o) drawPieces(true); render(); } };
+  api.celebrate = celebrate;
   api.reskin = () => { drawSquares(); st.cache = {}; if (st.o) { st.noAnim = true; drawPieces(true); render(); } };
   BOARDS.add(api);
   return api;
@@ -2673,6 +2743,7 @@ const play = (() => {
       else sound.move();
     }
     changed();
+    if (np.over && np.over.reason === 'checkmate') { const ksq = checkSquare(np.fen); if (ksq) setTimeout(() => board.celebrate(ksq), 120); }
     queueGrade();
     if (mode === 'bot' && !np.over && np.stm !== userColor) botMove();
   }
@@ -3012,6 +3083,7 @@ const play = (() => {
     const t = $('suText').value.trim();
     $('suErr').textContent = '';
     if (!t) return;
+    $('opPick').value = ''; $('opInfo').textContent = 'Custom';
     if (/^\[|\d+\.\s*\S/.test(t)) {
       const g = new Chess();
       try { g.loadPgn(t); } catch (_) { $('suErr').textContent = "That PGN couldn't be read."; return; }
