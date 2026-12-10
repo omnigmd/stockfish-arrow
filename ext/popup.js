@@ -1,4 +1,4 @@
-// Stockfish Arrow v6 — popup (styled like Chess.com's settings, follows your Chess.com theme)
+// Stockfish Arrow v7 — popup (styled like Chess.com's settings, follows your Chess.com theme)
 const DEFAULTS = {
   enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true,
   hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
@@ -48,6 +48,17 @@ $('depth').addEventListener('change', (e) => save({ depth: +e.target.value }));
 $('bestColor').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b) save({ bestColor: b.dataset.c });
+});
+$('scanBtn').addEventListener('click', async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab) return;
+  if (/^(chrome|edge|about|chrome-extension):/.test(tab.url || '') || /chromewebstore\.google\.com|chrome\.google\.com\/webstore/.test(tab.url || '')) {
+    $('scanMsg').textContent = 'Chrome doesn’t let extensions run on this page. Open the tab with the board and try again.';
+    return;
+  }
+  const res = await chrome.runtime.sendMessage({ type: 'scan-start', tabId: tab.id }).catch((e) => ({ ok: false, error: String(e) }));
+  if (res && res.ok) window.close();
+  else $('scanMsg').textContent = 'Couldn’t start Scan here: ' + ((res && res.error) || 'unknown error');
 });
 $('openPuzzles').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('puzzles.html') }));
 

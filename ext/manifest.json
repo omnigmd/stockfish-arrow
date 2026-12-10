@@ -1,11 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Stockfish Arrow",
-  "version": "6.0.0",
-  "description": "Stockfish 19 best-move arrows that explain why each move is best, in Chess.com's own style. Works on Chess.com and Lichess.",
+  "version": "7.0.0",
+  "description": "Stockfish 19 best-move arrows on Chess.com and Lichess, Scan mode for any board on any site (Discord Chess in the Park, screenshares, streams), and a built-in AI Coach.",
   "permissions": [
     "storage",
-    "offscreen"
+    "offscreen",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "<all_urls>"
   ],
   "background": {
     "service_worker": "background.js"
@@ -23,6 +28,14 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
+  },
+  "commands": {
+    "scan-board": {
+      "suggested_key": {
+        "default": "Alt+Shift+A"
+      },
+      "description": "Scan the board on this tab (any site)"
+    }
   },
   "content_scripts": [
     {
@@ -42,6 +55,20 @@
       ],
       "run_at": "document_idle",
       "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "ai.html",
+        "ai.js",
+        "ai.css",
+        "lib/chess.js",
+        "lib/explain.js"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ],
   "content_security_policy": {

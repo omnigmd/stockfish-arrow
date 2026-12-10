@@ -1,5 +1,6 @@
-// Stockfish Arrow v2 — background service worker
+// Stockfish Arrow — background service worker
 // Relays positions from tabs to the offscreen engine, and engine output back to the right tab.
+// Also runs Scan mode: injects the scanner into any tab and takes the screenshots it reads.
 
 const OFFSCREEN_URL = 'offscreen.html';
 let creatingOffscreen = null;
@@ -23,8 +24,41 @@ async function ensureOffscreen() {
   return creatingOffscreen;
 }
 
-chrome.runtime.onMessage.addListener((msg, sender) => {
+// ---------------------------------------------------------------- Scan mode
+const SCAN_FILES = ['lib/chess.js', 'lib/openings.js', 'lib/explain.js', 'lib/pieces.js', 'lib/vision.js', 'scan.js'];
+async function startScan(tabId) {
+  try {
+    await chrome.scripting.insertCSS({ target: { tabId }, files: ['scan.css'] }).catch(() => {});
+    await chrome.scripting.executeScript({ target: { tabId }, files: SCAN_FILES });
+    ensureOffscreen().catch(() => {});
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message ? e.message : e) };
+  }
+}
+chrome.commands.onCommand.addListener(async (cmd, tab) => {
+  if (cmd !== 'scan-board') return;
+  const t = tab || (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+  if (t) startScan(t.id);
+});
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.target === 'offscreen') return; // meant for the offscreen page
+
+  // From the popup: start Scan mode on a tab
+  if (msg.type === 'scan-start') {
+    startScan(msg.tabId).then(sendResponse);
+    return true;
+  }
+
+  // From the scanner: a screenshot of the visible part of its tab
+  if (msg.type === 'scan-capture' && sender.tab) {
+    if (!sender.tab.active) { sendResponse(null); return; }
+    chrome.tabs.captureVisibleTab(sender.tab.windowId, { format: 'jpeg', quality: 88 })
+      .then((url) => sendResponse({ url }))
+      .catch((e) => sendResponse({ error: String(e && e.message ? e.message : e) }));
+    return true;
+  }
 
   // From a content script: analyse this position
   if (msg.type === 'analyze' && sender.tab) {

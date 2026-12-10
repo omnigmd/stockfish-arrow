@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stockfish Arrow Coach</title>
+<link rel="stylesheet" href="ai.css">
+</head>
+<body>
+<div class="ai">
+  <div class="ai-top"><span class="ai-badge" id="mode">Coach</span><span class="ai-note" id="note"></span><button class="ai-setup" id="setup" hidden>Set up AI</button></div>
+  <div class="ai-log" id="log"></div>
+  <div class="ai-chips" id="chips">
+    <button>What's the best move?</button><button>Why is that the best move?</button><button>Who's winning?</button><button>What is my opponent threatening?</button><button>How do I castle?</button>
+  </div>
+  <form class="ai-form" id="form"><input id="q" autocomplete="off" placeholder="Ask anything about chess…" maxlength="500"><button type="submit" aria-label="Send">➤</button></form>
+</div>
+<script src="lib/chess.js"></script>
+<script src="lib/explain.js"></script>
+<script src="ai.js"></script>
+</body>
+</html>

@@ -614,6 +614,15 @@ html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 
 #sfa-dock .sfa-tab.sfa-on::after { content: ''; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--color-bg-success, #81b64c); }
 #sfa-dock .sfa-rv { display: none; }
 #sfa-dock.sfa-view-review .sfa-rv { display: block; }
+#sfa-dock .sfa-coach { display: none; height: min(460px, calc(100vh - 230px)); border-radius: 0 0 8px 8px; overflow: hidden; }
+#sfa-dock.sfa-view-coach .sfa-coach { display: block; }
+#sfa-dock .sfa-coach iframe { width: 100%; height: 100%; border: 0; display: block; }
+#sfa-dock.sfa-view-coach .sfa-rv,
+#sfa-dock.sfa-view-coach .sfa-opts,
+#sfa-dock.sfa-view-coach .sfa-lines,
+#sfa-dock.sfa-view-coach .sfa-fb,
+#sfa-dock.sfa-view-coach .sfa-eco,
+#sfa-dock.sfa-view-coach .sfa-trainer { display: none !important; }
 #sfa-dock.sfa-view-review .sfa-opts,
 #sfa-dock.sfa-view-review .sfa-lines,
 #sfa-dock.sfa-view-review .sfa-fb,

@@ -630,7 +630,8 @@
   dock.id = 'sfa-dock';
   dock.innerHTML = `
     <div class="sfa-hd"><span class="sfa-hd-ic">${ICON}</span><h1 class="sfa-hd-title">Stockfish Arrow</h1></div>
-    <div class="sfa-tabs"><button type="button" class="sfa-tab sfa-on" data-v="analysis">Analysis</button><button type="button" class="sfa-tab" data-v="review">Review</button></div>
+    <div class="sfa-tabs"><button type="button" class="sfa-tab sfa-on" data-v="analysis">Analysis</button><button type="button" class="sfa-tab" data-v="review">Review</button><button type="button" class="sfa-tab" data-v="coach">Coach</button></div>
+    <div class="sfa-coach"></div>
     <div class="sfa-opts">
       <div class="sfa-opts-left">
         <div class="sfa-switch"><input type="checkbox" id="sfa-sw" class="sfa-sw-cb"><label for="sfa-sw" class="sfa-sw-label"><span class="sfa-sw-btn"><svg viewBox="0 0 90 90" class="sfa-sw-glyph"><path class="sfa-sw-on" d="M37 64 19 46l6-6 12 12 28-28 6 6z"/><path class="sfa-sw-off" d="M28 22l17 17 17-17 6 6-17 17 17 17-6 6-17-17-17 17-6-6 17-17-17-17z"/></svg></span></label></div>
@@ -689,6 +690,9 @@
     const t = e.target.closest('.sfa-tab');
     if (!t) return;
     view = t.dataset.v;
+    dock.classList.toggle('sfa-view-coach', view === 'coach');
+    if (view === 'coach') openCoach();
+    for (const b of dock.querySelectorAll('.sfa-tab')) b.classList.toggle('sfa-on', b.dataset.v === view);
     if (!dock.contains(rvBox)) dock.insertBefore(rvBox, pop);
     renderReview();
     renderDock();
@@ -885,7 +889,28 @@
     for (let i = 0; i < n; i++) h += '<div class="sfa-line sfa-thinking"><i class="sfa-sk-score"></i><i class="sfa-sk-line"></i></div>';
     return h;
   }
+  // ---------------------------------------------------------------- Coach (built-in AI chat)
+  let coachFrame = null, coachSig = '';
+  function openCoach() {
+    if (coachFrame) return postCoach(true);
+    coachFrame = document.createElement('iframe');
+    coachFrame.src = chrome.runtime.getURL('ai.html');
+    coachFrame.allow = 'language-model';
+    coachFrame.addEventListener('load', () => postCoach(true));
+    $d('.sfa-coach').appendChild(coachFrame);
+  }
+  function postCoach(force) {
+    if (!coachFrame || !coachFrame.contentWindow || !pos) return;
+    const sig = pos.fen + '|' + (lines[1] ? lines[1].depth : 0);
+    if (!force && sig === coachSig) return;
+    coachSig = sig;
+    let opening = '';
+    try { const op = OPENINGS[pos.fen.split(' ').slice(0, 3).join(' ')]; if (op) opening = op[1]; } catch (_) {}
+    coachFrame.contentWindow.postMessage({ sfaCoach: 'context', ctx: { fen: pos.fen, lines: JSON.parse(JSON.stringify(lines)), opening, source: location.hostname } }, '*');
+  }
+
   function renderDock() {
+    postCoach(false);
     sw.checked = !!settings.enabled;
     if (!pop.hidden) syncPop();
     const best = lines[1];
