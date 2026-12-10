@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Stockfish Arrow",
-  "version": "5.0.0",
-  "description": "Stockfish 19 analysis for analysis boards and games against the computer: best-move arrows, eval bar, top lines, Chess.com-style move labels, opening names, threats and hint mode. Pauses itself in games against people.",
+  "version": "6.0.0",
+  "description": "Stockfish 19 best-move arrows that explain why each move is best, in Chess.com's own style. Works on Chess.com and Lichess.",
   "permissions": [
     "storage",
     "offscreen"
@@ -34,7 +34,7 @@
       "js": [
         "lib/chess.js",
         "lib/openings.js",
-        "lib/grade.js",
+        "lib/explain.js",
         "content.js"
       ],
       "css": [
@@ -44,13 +44,13 @@
       "all_frames": false
     }
   ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
   "cross_origin_embedder_policy": {
     "value": "require-corp"
   },
   "cross_origin_opener_policy": {
     "value": "same-origin"
-  },
-  "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   }
 }

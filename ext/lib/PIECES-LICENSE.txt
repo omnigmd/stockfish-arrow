@@ -1,0 +1,3 @@
+Chess piece images: the "cburnett" set by Colin M.L. Burnett
+(https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces), as shipped in python-chess.
+Licensed under GPLv2+, BSD and GFDL (triple-licensed by the author). Used here unmodified.

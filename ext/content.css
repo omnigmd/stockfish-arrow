@@ -1,6 +1,9 @@
-/* Stockfish Arrow v5 — on-page styles, matched to Chess.com's dark/green theme */
+/* Stockfish Arrow v6 — on-page styles.
+   Board effects (arrows, squares, badges) are our own. The panel and eval bar copy Chess.com's
+   own components and read Chess.com's theme variables, so they follow your theme live.
+   Fallback values are Chess.com's dark-mode tokens (used on Lichess). */
 
-/* ---------------------------------------------------------------- arrow layer (inside the board) */
+/* ================================================================ arrow layer (inside the board) */
 .sfa-boardsvg {
   position: absolute !important;
   inset: 0 !important;
@@ -12,68 +15,62 @@
   transform: none !important;
   margin: 0 !important;
 }
-.sfa-boardsvg .sfa-arrow {
-  animation: sfa-arrow-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.12) both;
+/* new position: the arrow is drawn out of the piece toward its target */
+.sfa-boardsvg .sfa-draw .sfa-drawmask {
+  stroke-dasharray: 1 1;
+  animation: sfa-draw var(--sfa-draw, 0.36s) cubic-bezier(0.3, 0.7, 0.2, 1) both;
 }
-.sfa-boardsvg .sfa-arrow.sfa-keep { animation: none; }
-.sfa-boardsvg .sfa-arrow-best {
-  animation: sfa-arrow-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.12) both, sfa-arrow-breathe 2.4s ease-in-out 0.4s infinite;
-}
-.sfa-boardsvg .sfa-arrow-best.sfa-keep { animation: sfa-arrow-breathe 2.4s ease-in-out infinite; }
-@keyframes sfa-arrow-in {
-  0% { transform: scale(0.2, 0.2); opacity: 0; }
-  60% { transform: scale(1.06); opacity: 1; }
-  100% { transform: scale(1); }
-}
-@keyframes sfa-arrow-breathe {
-  0%, 100% { opacity: 0.85; }
-  50% { opacity: 1; }
-}
-.sfa-boardsvg .sfa-grade-icon {
-  animation: sfa-pop 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.6) both;
-  filter: drop-shadow(0 0 6px rgba(0, 0, 0, 0.35));
-}
-.sfa-boardsvg .sfa-burst { animation: sfa-burst 0.7s cubic-bezier(0.1, 0.7, 0.3, 1) both; }
-@keyframes sfa-burst { from { transform: scale(0.6); opacity: 0.95; } to { transform: scale(2.1); opacity: 0; } }
-.sfa-boardsvg .sfa-ray { opacity: 0; animation: sfa-ray 0.75s cubic-bezier(0.1, 0.7, 0.3, 1) 0.1s both; }
-@keyframes sfa-ray { 0% { transform: scale(0.5); opacity: 1; } 100% { transform: scale(1.45); opacity: 0; } }
-.sfa-boardsvg .sfa-aglow { opacity: 0.55; animation: sfa-aglow 2.4s ease-in-out infinite; }
-@keyframes sfa-aglow { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.7; } }
-.sfa-boardsvg .sfa-dash { animation: sfa-march 1.2s linear infinite; }
-@keyframes sfa-march { to { stroke-dashoffset: -40; } }
-@keyframes sfa-pop {
-  from { transform: scale(0); opacity: 0; }
-  to { transform: scale(1); }
-}
+.sfa-boardsvg .sfa-fade .sfa-drawmask,
+.sfa-boardsvg .sfa-keep .sfa-drawmask { stroke-dasharray: none; }
+@keyframes sfa-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+/* deeper search changed its mind: quick cross-fade */
+.sfa-boardsvg .sfa-fade { animation: sfa-arrow-fade 0.24s ease-out both; }
+@keyframes sfa-arrow-fade { from { opacity: 0; } }
+/* best move breathes gently, its glow pulses and energy flows toward the target */
+.sfa-boardsvg .sfa-arrow-best { animation: sfa-arrow-breathe 2.6s ease-in-out 0.45s infinite; }
+.sfa-boardsvg .sfa-arrow-best.sfa-fade { animation: sfa-arrow-fade 0.24s ease-out both, sfa-arrow-breathe 2.6s ease-in-out 0.3s infinite; }
+@keyframes sfa-arrow-breathe { 0%, 100% { opacity: 0.9; } 50% { opacity: 1; } }
+.sfa-boardsvg .sfa-aglow { animation: sfa-aglow 2.6s ease-in-out infinite; }
+@keyframes sfa-aglow { 0%, 100% { opacity: 0.32; } 50% { opacity: 0.72; } }
+.sfa-boardsvg .sfa-flow { animation: sfa-flow 0.9s linear infinite; }
+@keyframes sfa-flow { from { stroke-dashoffset: 27; } to { stroke-dashoffset: 0; } }
+/* threat arrow: marching dashes */
+.sfa-boardsvg .sfa-threat path { animation: sfa-march 1s linear infinite; }
+@keyframes sfa-march { to { stroke-dashoffset: -30; } }
+.sfa-boardsvg .sfa-chip { transform-box: fill-box; transform-origin: center; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.4)); }
+.sfa-boardsvg .sfa-chip-in { animation: sfa-chip-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.5) 0.2s both; }
+@keyframes sfa-chip-in { from { transform: scale(0); } }
 
-/* ---------------------------------------------------------------- square highlights (under the pieces) */
+/* ================================================================ square highlights (under the pieces) */
 .sfa-hints {
+  --sfa-c: #81b64c;
   position: absolute !important;
   inset: 0 !important;
   pointer-events: none !important;
   transform: none !important;
 }
-.sfa-hints .sfa-sq {
-  position: absolute;
-  width: 12.5%;
-  height: 12.5%;
-  pointer-events: none;
-}
-/* piece to move: soft green glow + animated corner brackets */
+.sfa-hints .sfa-sq { position: absolute; width: 12.5%; height: 12.5%; pointer-events: none; }
+/* piece to move: tinted glow + animated corner brackets */
 .sfa-hints .sfa-sq-from {
-  background: radial-gradient(circle at 50% 50%, rgba(181, 227, 122, 0.55), rgba(129, 182, 76, 0.42) 62%, rgba(110, 160, 60, 0.5));
+  background: radial-gradient(circle at 50% 50%,
+    color-mix(in srgb, var(--sfa-c) 55%, #fff 45%) 0%,
+    color-mix(in srgb, var(--sfa-c) 70%, transparent) 62%,
+    color-mix(in srgb, var(--sfa-c) 80%, transparent));
+  opacity: 0.75;
+  animation: sfa-sq-in 0.3s ease-out both;
 }
+@keyframes sfa-sq-in { from { opacity: 0; } }
 .sfa-hints .sfa-glow {
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 0 3px rgba(181, 227, 122, 0.9), inset 0 0 22px rgba(200, 240, 140, 0.85);
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--sfa-c) 60%, #fff 40%), inset 0 0 22px color-mix(in srgb, var(--sfa-c) 40%, #fff 60%);
   animation: sfa-glow 1.6s ease-in-out infinite;
 }
 @keyframes sfa-glow { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 .sfa-hints .sfa-corners {
   position: absolute;
   inset: 6%;
-  --c: #e9ffcf;
+  --c: color-mix(in srgb, var(--sfa-c) 18%, #fff 82%);
   background:
     linear-gradient(var(--c), var(--c)) top left / 30% 5px no-repeat,
     linear-gradient(var(--c), var(--c)) top left / 5px 30% no-repeat,
@@ -83,21 +80,21 @@
     linear-gradient(var(--c), var(--c)) bottom left / 5px 30% no-repeat,
     linear-gradient(var(--c), var(--c)) bottom right / 30% 5px no-repeat,
     linear-gradient(var(--c), var(--c)) bottom right / 5px 30% no-repeat;
-  filter: drop-shadow(0 0 4px rgba(129, 182, 76, 0.95));
+  filter: drop-shadow(0 0 4px var(--sfa-c));
   animation: sfa-corners 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 @keyframes sfa-corners { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.86); } }
-
 /* destination: glowing dot with ripples spreading out */
 .sfa-hints .sfa-sq-to {
-  background: radial-gradient(circle at 50% 50%, rgba(163, 209, 96, 0.42), rgba(129, 182, 76, 0.22) 70%);
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--sfa-c) 45%, transparent), color-mix(in srgb, var(--sfa-c) 22%, transparent) 70%);
+  animation: sfa-sq-in 0.3s ease-out 0.2s both;
 }
 .sfa-hints .sfa-dot {
   position: absolute;
   left: 34%; top: 34%; width: 32%; height: 32%;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #f4ffe6 0 18%, #a3d160 45%, #5d8f34 100%);
-  box-shadow: 0 0 12px 3px rgba(163, 209, 96, 0.85), 0 2px 4px rgba(0, 0, 0, 0.35);
+  background: radial-gradient(circle at 40% 35%, #fff 0 18%, color-mix(in srgb, var(--sfa-c) 70%, #fff 30%) 45%, color-mix(in srgb, var(--sfa-c) 70%, #000 30%) 100%);
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--sfa-c) 85%, transparent), 0 2px 4px rgba(0, 0, 0, 0.35);
   animation: sfa-dot 1.8s ease-in-out infinite;
 }
 @keyframes sfa-dot { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.82); } }
@@ -105,280 +102,643 @@
   position: absolute;
   inset: 8%;
   border-radius: 50%;
-  border: 3px solid rgba(190, 235, 130, 0.95);
-  box-shadow: 0 0 10px rgba(163, 209, 96, 0.7);
+  border: 3px solid color-mix(in srgb, var(--sfa-c) 55%, #fff 45%);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--sfa-c) 70%, transparent);
   animation: sfa-ripple 1.8s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
 }
 .sfa-hints .sfa-r2 { animation-delay: 0.9s; }
 @keyframes sfa-ripple { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.12); opacity: 0; } }
 
-/* threatened square: red hatch + pulse */
-.sfa-hints .sfa-sq-threat {
-  background: repeating-linear-gradient(45deg, rgba(250, 65, 45, 0.34) 0 7px, rgba(250, 65, 45, 0.14) 7px 14px);
+/* ================================================================ outline on the actual piece icon
+   The class goes on the site's own piece element. Four zero-blur shadows per ring trace the piece's
+   exact silhouette: a thin white inner line, then a solid coloured outline, then a soft halo whose
+   size pulses. --sfa-ow is set from the piece's size, so it looks the same at any board size.
+   (No transform/scale here: the sites position pieces with transforms.) */
+@property --sfa-pulse { syntax: '<number>'; inherits: false; initial-value: 0; }
+.sfa-piece-glow,
+.sfa-piece-target {
+  --sfa-glow: #81b64c;
+  --sfa-ow: 2.2px;
+  --sfa-o1: calc(var(--sfa-ow) * 0.55);
+  --sfa-o2: calc(var(--sfa-ow) * 1.05);
+  --sfa-glow-hi: color-mix(in srgb, var(--sfa-glow) 60%, #fff);
+  filter:
+    drop-shadow(var(--sfa-o1) 0 #fff) drop-shadow(calc(-1 * var(--sfa-o1)) 0 #fff) drop-shadow(0 var(--sfa-o1) #fff) drop-shadow(0 calc(-1 * var(--sfa-o1)) #fff)
+    drop-shadow(var(--sfa-o2) 0 var(--sfa-glow)) drop-shadow(calc(-1 * var(--sfa-o2)) 0 var(--sfa-glow)) drop-shadow(0 var(--sfa-o2) var(--sfa-glow)) drop-shadow(0 calc(-1 * var(--sfa-o2)) var(--sfa-glow))
+    drop-shadow(0 0 calc(var(--sfa-ow) * (1.6 + 1.6 * var(--sfa-pulse))) var(--sfa-glow-hi))
+    drop-shadow(0 0 calc(var(--sfa-ow) * (4 + 4 * var(--sfa-pulse))) var(--sfa-glow)) !important;
+  animation: sfa-pulse 1.5s ease-in-out infinite !important;
+  z-index: 3;
 }
-.sfa-hints .sfa-warn {
+.sfa-piece-target { --sfa-glow: #cb3430; animation-duration: 0.9s !important; }
+@keyframes sfa-pulse { 0%, 100% { --sfa-pulse: 0; } 50% { --sfa-pulse: 1; } }
+/* while you drag it, hold the outline steady */
+.sfa-piece-glow.dragging { animation: none !important; }
+
+/* ghost of the piece on the square it should go to */
+.sfa-hints .sfa-ghost {
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 0 3px rgba(255, 110, 90, 0.95), inset 0 0 20px rgba(250, 65, 45, 0.8);
-  animation: sfa-glow 1.1s ease-in-out infinite;
+  background: center / 100% 100% no-repeat;
+  opacity: 0.42;
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 6px var(--sfa-c)) saturate(0.6) brightness(1.15);
+  animation: sfa-ghost-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.3s both, sfa-ghost 2.4s ease-in-out 0.75s infinite;
 }
-
-/* ---------------------------------------------------------------- eval bar (Chess.com style, left of the board) */
-#sfa-overlay {
-  position: fixed;
-  z-index: 40; /* low, so the site's menus and dialogs always cover it */
-  pointer-events: none;
-  display: none;
-}
-#sfa-overlay .sfa-evalbar {
+@keyframes sfa-ghost-in { from { opacity: 0; transform: translateY(-18%) scale(0.7); } }
+@keyframes sfa-ghost { 0%, 100% { opacity: 0.42; transform: translateY(0); } 50% { opacity: 0.56; transform: translateY(-4%); } }
+/* capture: red rippling square with a rotating crosshair over the victim */
+.sfa-hints .sfa-sq-capture { --sfa-c: #cb3430; }
+.sfa-hints .sfa-cross {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -30px;
-  width: 22px;
-  border-radius: 3px;
-  overflow: hidden;
-  background: #403d39;
-  display: none;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-}
-#sfa-overlay .sfa-evalfill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 50%;
-  background: #ffffff;
-  transition: height 0.55s cubic-bezier(0.25, 0.8, 0.25, 1);
-}
-#sfa-overlay .sfa-evalbar.sfa-flip .sfa-evalfill { bottom: auto; top: 0; }
-#sfa-overlay .sfa-evaltext {
-  position: absolute;
-  left: 0;
-  right: 0;
-  text-align: center;
-  color: #ffffff;
-  font: 800 10px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  letter-spacing: -0.3px;
-}
-#sfa-overlay .sfa-evaltext.sfa-on-white { color: #403d39; }
-#sfa-overlay .sfa-evaltext.sfa-at-bottom { bottom: 5px; }
-#sfa-overlay .sfa-evaltext.sfa-at-top { top: 5px; }
-
-/* ---------------------------------------------------------------- panel (Chess.com sidebar style) */
-#sfa-panel {
-  position: fixed;
-  z-index: 900; /* above the page, below the site's modals */
-  width: 340px;
-  display: none;
-  background: #262522;
-  color: #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  font: 600 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  overflow: hidden;
-  user-select: none;
-  animation: sfa-panel-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
-@keyframes sfa-panel-in { from { opacity: 0; transform: translateY(6px); } }
-#sfa-panel * { box-sizing: border-box; }
-#sfa-panel.sfa-dragging { box-shadow: 0 16px 44px rgba(0, 0, 0, 0.65); }
-
-#sfa-panel .sfa-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 48px;
-  padding: 0 10px 0 14px;
-  background: #21201d;
-  cursor: grab;
-}
-#sfa-panel.sfa-dragging .sfa-head { cursor: grabbing; }
-#sfa-panel .sfa-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 800;
-  font-size: 16px;
-  color: #ffffff;
-}
-#sfa-panel .sfa-brand svg { color: #81b64c; }
-#sfa-panel .sfa-headscore {
-  margin-left: auto;
-  min-width: 64px;
-  padding: 4px 9px;
-  border-radius: 4px;
-  text-align: center;
-  font-weight: 800;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-  background: #3c3a37;
-  color: #ffffff;
-  transition: background 0.2s, color 0.2s;
-}
-#sfa-panel .sfa-chip-w { background: #ffffff; color: #312e2b; }
-#sfa-panel .sfa-chip-b { background: #403d39; color: #ffffff; }
-#sfa-panel .sfa-btn {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 5px;
-  background: #3c3a37;
-  color: #c3c2c1;
-  font: 800 16px/28px system-ui, sans-serif;
-  cursor: pointer;
-  padding: 0;
-  box-shadow: 0 2px 0 #1a1917;
-}
-#sfa-panel .sfa-btn:hover { background: #4b4847; color: #ffffff; }
-
-#sfa-panel.sfa-collapsed .sfa-body { display: none; }
-#sfa-panel .sfa-body { padding: 10px 10px 8px; }
-
-#sfa-panel .sfa-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 12px;
-  color: #a7a6a2;
-  margin: 0 4px 8px;
-}
-#sfa-panel .sfa-meta:empty { display: none; }
-#sfa-panel .sfa-turn { display: inline-flex; align-items: center; gap: 6px; color: #ffffff; font-weight: 700; }
-#sfa-panel .sfa-turn-dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
-#sfa-panel .sfa-turn-w { background: #ffffff; }
-#sfa-panel .sfa-turn-b { background: #1d1c1a; box-shadow: inset 0 0 0 1.5px #8b8987; }
-#sfa-panel .sfa-depth { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
-#sfa-panel .sfa-spin {
-  width: 10px;
-  height: 10px;
+  inset: 4%;
   border-radius: 50%;
-  border: 2px solid #4b4847;
-  border-top-color: #81b64c;
-  display: inline-block;
-  vertical-align: -1px;
-  margin-right: 6px;
-  animation: sfa-spin 0.8s linear infinite;
+  border: 3px dashed color-mix(in srgb, #cb3430 70%, #fff);
+  box-shadow: 0 0 10px #cb3430, inset 0 0 10px rgba(203, 52, 48, 0.6);
+  animation: sfa-spin 6s linear infinite, sfa-sq-in 0.3s ease-out 0.25s both;
 }
-#sfa-panel .sfa-depth .sfa-spin { margin-right: 0; }
 @keyframes sfa-spin { to { transform: rotate(360deg); } }
 
-/* grade card — Chess.com's coach box */
-#sfa-panel .sfa-grade { display: none; margin-bottom: 8px; }
-#sfa-panel .sfa-gcard {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 10px 12px;
-  border-radius: 6px;
-  background: #312e2b;
-  border-left: 4px solid var(--gc, #8b8987);
-  animation: sfa-card-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+/* arrow landing: impact burst + sparkles */
+.sfa-boardsvg .sfa-burst { transform-box: fill-box; transform-origin: center; opacity: 0; animation: sfa-burst 0.6s cubic-bezier(0.1, 0.7, 0.3, 1) both; }
+.sfa-boardsvg .sfa-burst2 { animation-name: sfa-burst2; }
+@keyframes sfa-burst { 0% { opacity: 1; transform: scale(0.3); } 100% { opacity: 0; transform: scale(2.8); } }
+@keyframes sfa-burst2 { 0% { opacity: 0.9; transform: scale(0.2); } 100% { opacity: 0; transform: scale(1.6); } }
+.sfa-boardsvg .sfa-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  filter: drop-shadow(0 0 3px var(--sfa-c)) drop-shadow(0 0 6px var(--sfa-c));
+  animation: sfa-spark 2.2s ease-in-out infinite both;
 }
-@keyframes sfa-card-in { from { opacity: 0; transform: translateX(-6px); } }
-#sfa-panel .sfa-gtxt { min-width: 0; line-height: 1.3; }
-#sfa-panel .sfa-gmain { font-size: 15px; font-weight: 700; color: #e6e6e5; }
-#sfa-panel .sfa-gmain b { color: #ffffff; font-weight: 800; }
-#sfa-panel .sfa-gsub { font-size: 12.5px; color: #a7a6a2; margin-top: 2px; }
-#sfa-panel .sfa-bestmv { color: #a3d160; font-weight: 800; }
+@keyframes sfa-spark {
+  0%, 55%, 100% { opacity: 0; scale: 0.2; rotate: 0deg; }
+  70% { opacity: 1; scale: 1; rotate: 45deg; }
+  85% { opacity: 0; scale: 0.3; rotate: 90deg; }
+}
+.sfa-boardsvg .sfa-comet { filter: drop-shadow(0 0 4px #fff); }
 
-/* engine lines */
-#sfa-panel .sfa-lines {
-  background: #312e2b;
-  border-radius: 6px;
-  overflow: hidden;
+/* ================================================================ classification badge (on the board, above pieces) */
+.sfa-badges {
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  z-index: 5 !important;
+  transform: none !important;
 }
-#sfa-panel .sfa-line {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px 8px 0;
-  border-top: 1px solid #3c3a37;
-  cursor: default;
-  transition: background 0.12s;
+.sfa-badges .sfa-badge {
+  position: absolute;
+  width: 5.2%;
+  height: 5.2%;
+  transform: translate(-62%, -38%);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
+  animation: sfa-badge-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.6) 0.28s both;
 }
-#sfa-panel .sfa-line:first-child { border-top: 0; }
-#sfa-panel .sfa-line:hover, #sfa-panel .sfa-line.sfa-hov { background: #3c3a37; }
-#sfa-panel .sfa-swatch {
-  flex: none;
-  width: 4px;
-  align-self: stretch;
-  border-radius: 0 3px 3px 0;
-}
-#sfa-panel .sfa-chip {
-  flex: none;
-  min-width: 54px;
-  text-align: center;
-  padding: 1px 6px;
-  border-radius: 3px;
+.sfa-badges .sfa-badge svg { display: block; width: 100%; height: 100%; }
+.sfa-badges .sfa-badge-brilliant { animation: sfa-badge-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.6) 0.28s both, sfa-badge-shine 1.8s ease-in-out 0.8s infinite; }
+@keyframes sfa-badge-in { from { transform: translate(-62%, -38%) scale(0); } }
+@keyframes sfa-badge-shine { 50% { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 6px #26c2a3); } }
+
+/* ================================================================ analysis panel (Chess.com sidebar, 1:1) */
+#sfa-dock {
+  --cc-white-eval: var(--color-bg-white-eval, rgba(255, 255, 255, 0.95));
+  --cc-text-white-eval: var(--color-text-white-eval, #312e2b);
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40; /* low, so the site's menus and dialogs always cover it */
+  width: 340px;
+  border-radius: 5px;
+  /* sidebar = --color-bg-secondary laid over the page background, exactly as on Chess.com */
+  background:
+    linear-gradient(var(--color-bg-secondary, rgba(0, 0, 0, 0.2)), var(--color-bg-secondary, rgba(0, 0, 0, 0.2))),
+    var(--globalSiteBackground, #312e2b);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.3);
+  color: var(--color-text-default, rgba(255, 255, 255, 0.72));
+  font-family: var(--font-family-system, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Helvetica, Arial, sans-serif);
   font-size: 13px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-#sfa-panel .sfa-pv { color: #c3c2c1; font-size: 13px; font-weight: 600; word-break: break-word; }
-#sfa-panel .sfa-num { color: #8b8987; margin-right: 3px; font-weight: 600; }
-#sfa-panel .sfa-san { color: #e6e6e5; }
-#sfa-panel .sfa-first { color: #ffffff; font-weight: 800; }
-#sfa-panel .sfa-wait { color: #a7a6a2; padding: 10px 12px; font-size: 13px; }
-#sfa-panel .sfa-over { padding: 16px 12px; text-align: center; border-top: 4px solid #81b64c; }
-#sfa-panel .sfa-over-t { color: #ffffff; font-size: 22px; font-weight: 900; }
-#sfa-panel .sfa-over-s { color: #a7a6a2; font-size: 13px; margin-top: 2px; }
-
-/* figurine notation + grade badges */
-#sfa-panel .sfa-fig {
-  font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
   font-weight: 400;
-  font-size: 1.12em;
-  line-height: 1;
-  margin-right: 1px;
+  line-height: 1.43;
+  text-align: left;
+  box-sizing: border-box;
+  pointer-events: auto;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0s linear 0.2s;
+  -webkit-font-smoothing: antialiased;
 }
-#sfa-panel .sfa-gi { display: inline-block; vertical-align: middle; flex: none; overflow: visible; }
+#sfa-dock *, #sfa-dock *::before, #sfa-dock *::after { box-sizing: border-box; margin: 0; }
+#sfa-dock.sfa-on { opacity: 1; visibility: visible; transition: opacity 0.2s ease; }
+#sfa-dock:not(.sfa-on) { pointer-events: none; }
+#sfa-dock button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+#sfa-dock svg { display: block; }
 
-#sfa-panel .sfa-threat {
-  display: none;
+/* header — .cc-sidebar-header-component */
+#sfa-dock .sfa-hd {
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  margin-top: 8px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: #312e2b;
+  height: 48px;
+  border-radius: 5px 5px 0 0;
+  background: var(--color-bg-tertiary, rgba(0, 0, 0, 0.14));
+  box-shadow: inset 0 -1px 0 var(--color-border-default, rgba(255, 255, 255, 0.1));
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
 }
-#sfa-panel .sfa-tag {
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  padding: 2px 7px;
-  border-radius: 3px;
-  background: #fa412d;
-  color: #ffffff;
-}
-#sfa-panel .sfa-opening {
-  display: none;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  background: #312e2b;
-  font-size: 12.5px;
-  color: #c3c2c1;
-}
-#sfa-panel .sfa-opening b { color: #ffffff; margin-right: 2px; }
-#sfa-panel .sfa-foot {
-  margin: 8px 4px 0;
-  font-size: 11px;
+#sfa-dock.sfa-dragging .sfa-hd { cursor: grabbing; }
+#sfa-dock .sfa-hd-ic { display: grid; place-items: center; width: 24px; height: 24px; color: var(--color-icon-bolder, rgba(255, 255, 255, 0.72)); }
+#sfa-dock .sfa-hd-title {
+  font-family: var(--font-family-heading, "Chess Sans", sans-serif), "Chess Sans", sans-serif;
+  font-size: 17px;
   font-weight: 600;
-  color: #8b8987;
+  line-height: 20px;
+  color: var(--color-text-bolder, rgba(255, 255, 255, 0.85));
+  padding: 0;
+  border: 0;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
-/* paused note + toast */
-#sfa-paused{position:fixed;left:16px;bottom:16px;z-index:900;max-width:320px;background:#262522;color:#fff;border-radius:10px;padding:12px 34px 12px 14px;font:600 13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45);border-left:4px solid #81b64c;display:flex;flex-direction:column;gap:3px;animation:sfa-pop .3s both}
-#sfa-paused span{color:#c3c2c1;font-weight:600}
-#sfa-paused button{position:absolute;top:6px;right:8px;background:none;border:0;color:#8b8987;font-size:18px;cursor:pointer;line-height:1}
-#sfa-paused button:hover{color:#fff}
-.sfa-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483000;background:#81b64c;color:#fff;font:800 14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:9px 16px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.4);animation:sfa-pop .25s both}
+/* options bar — .analysis-options-bar */
+#sfa-dock .sfa-opts {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.43;
+  color: var(--color-text-default, rgba(255, 255, 255, 0.72));
+}
+#sfa-dock .sfa-opts-left, #sfa-dock .sfa-opts-right { display: flex; align-items: center; gap: 8px; }
+#sfa-dock .sfa-opts-right { gap: 4px; }
+#sfa-dock .sfa-opts-name { cursor: pointer; }
+#sfa-dock .sfa-opts-depth { white-space: nowrap; }
+/* .cc-icon-button-small.cc-icon-button-ghost */
+#sfa-dock .sfa-iconbtn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 3px;
+  color: var(--color-text-subtle, rgba(255, 255, 255, 0.5));
+  transition: color 0.1s, background-color 0.1s;
+}
+#sfa-dock .sfa-iconbtn svg { width: 20px; height: 20px; }
+#sfa-dock .sfa-iconbtn:hover { color: var(--color-text-default, rgba(255, 255, 255, 0.72)); background: var(--color-bg-subtle, rgba(255, 255, 255, 0.1)); }
+
+/* switch — .cc-switch-component.cc-switch-small */
+#sfa-dock .sfa-switch { position: relative; width: 24px; height: 12px; flex: none; }
+#sfa-dock .sfa-sw-cb { position: absolute; inset: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); opacity: 0; }
+#sfa-dock .sfa-sw-label {
+  display: block;
+  height: 100%;
+  border-radius: 12px;
+  background-color: var(--color-bg-subtle, rgba(255, 255, 255, 0.1));
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+#sfa-dock .sfa-sw-btn {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: var(--color-gray-200, #dad8d6);
+  transition: background-color 0.2s, transform 0.2s;
+}
+#sfa-dock .sfa-sw-glyph { width: 10px; height: 10px; fill: var(--color-icon-bolder, rgba(255, 255, 255, 0.72)); }
+#sfa-dock .sfa-sw-glyph path { transform-origin: center; transition: opacity 0.2s, transform 0.2s; }
+#sfa-dock .sfa-sw-on { opacity: 0; transform: scale(0.4); fill: #4b7a2a; }
+#sfa-dock .sfa-sw-off { opacity: 1; fill: #8b8987; }
+#sfa-dock .sfa-sw-cb:checked + .sfa-sw-label { background-color: var(--color-bg-success, #81b64c); }
+#sfa-dock .sfa-sw-cb:checked + .sfa-sw-label .sfa-sw-btn { background-color: var(--color-gray-100, #f1f1f1); transform: translateX(12px); }
+#sfa-dock .sfa-sw-cb:checked + .sfa-sw-label .sfa-sw-on { opacity: 1; transform: scale(1); }
+#sfa-dock .sfa-sw-cb:checked + .sfa-sw-label .sfa-sw-off { opacity: 0; transform: scale(0.4); }
+#sfa-dock .sfa-sw-cb:focus-visible + .sfa-sw-label { box-shadow: 0 0 0 2px var(--color-blue-400, #48c1f9); }
+
+/* engine lines — .engine-lines-engine-lines-redesign / .engine-line-component */
+#sfa-dock .sfa-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+}
+#sfa-dock .sfa-lines:empty { display: none; }
+#sfa-dock .sfa-line {
+  position: relative;
+  display: block;
+  height: 24px;
+  padding-right: 28px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--color-text-bolder, rgba(255, 255, 255, 0.85));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#sfa-dock .sfa-line.sfa-expanded { height: auto; white-space: normal; line-height: 24px; }
+#sfa-dock .sfa-line-msg { font-size: 13px; font-weight: 400; line-height: 24px; color: var(--color-text-subtle, rgba(255, 255, 255, 0.5)); }
+#sfa-dock .sfa-num { margin-right: 1px; }
+#sfa-dock .sfa-node { cursor: default; }
+#sfa-dock .sfa-node:hover .sfa-mv { color: var(--color-text-boldest, #fff); }
+/* score chip — .score-text-score (white ahead) / .score-text-negative (black ahead) */
+#sfa-dock .sfa-score {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  width: 50px;
+  height: 24px;
+  padding: 4px;
+  margin-right: 4px;
+  border-radius: 3px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--cc-white-eval);
+  color: var(--cc-text-white-eval);
+}
+#sfa-dock .sfa-score-neg { background-color: var(--color-gray-800, #312e2b); color: var(--color-neutrals-white, #fff); }
+/* ▾ "Show More" — .engine-line-more */
+#sfa-dock .sfa-more {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+#sfa-dock .sfa-more svg {
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border-radius: 5px;
+  color: var(--color-text-subtle, rgba(255, 255, 255, 0.5));
+  transition: color 0.1s, background-color 0.1s, transform 0.15s;
+}
+#sfa-dock .sfa-more:hover svg { color: var(--color-text-bolder, rgba(255, 255, 255, 0.85)); background: var(--color-bg-subtle, rgba(255, 255, 255, 0.1)); }
+#sfa-dock .sfa-more.sfa-inverted svg { transform: rotate(180deg); }
+/* thinking skeleton — .engine-line-thinking, with Chess.com's shimmer */
+#sfa-dock .sfa-thinking { display: grid; grid-template-columns: 45px auto; gap: 4px; align-items: center; padding-right: 28px; }
+#sfa-dock .sfa-sk-score, #sfa-dock .sfa-sk-line, #sfa-dock .sfa-sk-icon, #sfa-dock .sfa-sk-title, #sfa-dock .sfa-sk-text {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 3px;
+  background-color: var(--color-bg-subtle, rgba(255, 255, 255, 0.1));
+}
+#sfa-dock .sfa-sk-score { height: 21px; }
+#sfa-dock .sfa-sk-line { height: 16px; }
+#sfa-dock .sfa-sk-score::after, #sfa-dock .sfa-sk-line::after, #sfa-dock .sfa-sk-icon::after, #sfa-dock .sfa-sk-title::after, #sfa-dock .sfa-sk-text::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  min-width: 280px;
+  background: linear-gradient(90deg, transparent 0%, var(--sfa-shimmer, rgba(255, 255, 255, 0.05)) 50%, transparent 100%);
+  animation: sfa-shimmer 1.5s ease infinite;
+}
+html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 255, 255, 0.25); }
+@keyframes sfa-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+/* best-move explanation — Chess.com Game Review / .analysis-feedback style */
+#sfa-dock .sfa-fb { padding: 12px; border-top: 1px solid var(--color-border-default, rgba(255, 255, 255, 0.1)); }
+#sfa-dock .sfa-fb:empty { display: none; }
+#sfa-dock .sfa-fb-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+#sfa-dock .sfa-fb-icon { flex: none; width: 24px; height: 24px; }
+#sfa-dock .sfa-fb-icon svg { width: 24px; height: 24px; }
+#sfa-dock .sfa-fb-new .sfa-fb-icon { animation: sfa-fb-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.6) both; }
+@keyframes sfa-fb-pop { from { transform: scale(0); } }
+#sfa-dock .sfa-fb-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-family-heading, "Chess Sans", sans-serif), "Chess Sans", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#sfa-dock .sfa-fb-score { margin: 0 0 0 auto; flex: none; }
+#sfa-dock .sfa-fb-text {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--color-text-bolder, rgba(255, 255, 255, 0.85));
+}
+#sfa-dock .sfa-fb-new .sfa-fb-text { animation: sfa-fb-text 0.35s ease-out both; }
+@keyframes sfa-fb-text { from { opacity: 0; transform: translateY(4px); } }
+#sfa-dock .sfa-sk-icon { width: 24px; height: 24px; border-radius: 50%; flex: none; }
+#sfa-dock .sfa-sk-title { width: 140px; height: 18px; }
+#sfa-dock .sfa-sk-text { height: 14px; margin-top: 10px; }
+#sfa-dock .sfa-sk-short { width: 62%; margin-top: 8px; }
+
+/* opening bar — wc-eco-opening.eco-opening-panel */
+#sfa-dock .sfa-eco {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 12px;
+  border-top: 1px solid var(--color-border-default, rgba(255, 255, 255, 0.1));
+  color: var(--color-text-default, rgba(255, 255, 255, 0.72));
+}
+#sfa-dock .sfa-eco-name { min-width: 0; padding-right: 8px; font-size: 13px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+#sfa-dock .sfa-eco-ic { flex: none; width: 20px; height: 20px; color: var(--color-text-subtle, rgba(255, 255, 255, 0.5)); }
+#sfa-dock .sfa-eco-ic svg { width: 20px; height: 20px; }
+
+/* options popover — .cc-popover */
+#sfa-dock .sfa-pop {
+  position: absolute;
+  top: 92px;
+  right: 8px;
+  z-index: 2;
+  width: 250px;
+  padding: 8px 0;
+  border-radius: 5px;
+  background: var(--color-bg-opaque, #262421);
+  box-shadow: 0 0 0 1px var(--color-border-default, rgba(255, 255, 255, 0.1)), 0 8px 24px rgba(0, 0, 0, 0.45);
+  animation: sfa-pop-in 0.14s ease-out both;
+}
+#sfa-dock .sfa-pop[hidden] { display: none; }
+@keyframes sfa-pop-in { from { opacity: 0; transform: translateY(-4px); } }
+#sfa-dock .sfa-pop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-bolder, rgba(255, 255, 255, 0.85));
+}
+#sfa-dock .sfa-pop-row label { cursor: pointer; }
+#sfa-dock .sfa-seg { display: flex; padding: 2px; gap: 2px; border-radius: 5px; background: var(--color-bg-subtle, rgba(255, 255, 255, 0.1)); }
+#sfa-dock .sfa-seg button {
+  min-width: 28px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-default, rgba(255, 255, 255, 0.72));
+}
+#sfa-dock .sfa-seg button:hover { color: var(--color-text-boldest, #fff); }
+#sfa-dock .sfa-seg button.sfa-on { background: var(--color-bg-success, #81b64c); color: #fff; }
+
+/* ================================================================ evaluation bar (Chess.com's, 1:1) */
+#sfa-evalbar {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  width: 30px;
+  border-radius: 2px;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0s linear 0.2s;
+  font-family: var(--font-family-system, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Helvetica, Arial, sans-serif);
+}
+#sfa-evalbar.sfa-on { opacity: 1; visibility: visible; transition: opacity 0.2s ease; }
+#sfa-evalbar .sfa-eb-fill {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 2px;
+  background-color: var(--color-transparent-white-5, rgba(255, 255, 255, 0.05));
+}
+#sfa-evalbar.sfa-flipped .sfa-eb-fill { transform: rotate(180deg); }
+#sfa-evalbar .sfa-eb-color { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; transition: transform 1s ease-in; }
+#sfa-evalbar .sfa-eb-white { background-color: var(--color-neutrals-white, #fff); z-index: 2; transform: translate3d(0, 50%, 0); }
+#sfa-evalbar .sfa-eb-black { background-color: rgb(64, 61, 57); z-index: 1; }
+#sfa-evalbar .sfa-eb-draw { background-color: rgb(119, 117, 116); z-index: 0; }
+#sfa-evalbar .sfa-eb-abbr {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  z-index: 3;
+  padding: 4px 0;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.43;
+  text-align: center;
+  white-space: pre;
+}
+#sfa-evalbar .sfa-eb-dark { bottom: 0; color: rgb(64, 61, 57); }
+#sfa-evalbar .sfa-eb-light { top: 0; color: var(--color-neutrals-white, #fff); }
+#sfa-evalbar.sfa-flipped .sfa-eb-dark { bottom: auto; top: 0; }
+#sfa-evalbar.sfa-flipped .sfa-eb-light { top: auto; bottom: 0; }
+
+/* ================================================================ v6: extra board layer (above the pieces) */
+.sfa-fx {
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  z-index: 5 !important;
+  transform: none !important;
+  margin: 0 !important;
+}
+/* line player: ghosts of the pieces where the line puts them; the pieces that moved fade out */
+.sfa-fx .sfa-lp-ghost {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+  background: center / 100% 100% no-repeat;
+  opacity: 0.9;
+  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 5px rgba(129, 182, 76, 0.9));
+  animation: sfa-ghost-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+.sfa-piece-dim { opacity: 0.22 !important; transition: opacity 0.2s ease; }
+/* hover preview: a rated dot on every square the piece can go to */
+.sfa-fx .sfa-hv { position: absolute; width: 12.5%; height: 12.5%; --hv: #81b64c; animation: sfa-hv-in 0.18s ease-out both; }
+@keyframes sfa-hv-in { from { opacity: 0; transform: scale(0.6); } }
+.sfa-fx .sfa-hv b {
+  position: absolute;
+  left: 33%; top: 33%; width: 34%; height: 34%;
+  border-radius: 50%;
+  background: var(--hv);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 10px var(--hv), 0 2px 3px rgba(0, 0, 0, 0.35);
+}
+.sfa-fx .sfa-hv-cap b {
+  left: 3%; top: 3%; width: 94%; height: 94%;
+  background: none;
+  border: 4px solid var(--hv);
+  box-shadow: 0 0 10px var(--hv), inset 0 0 8px var(--hv);
+}
+.sfa-fx .sfa-hv-wait b { background: rgba(255, 255, 255, 0.45); box-shadow: none; animation: sfa-hv-wait 0.8s ease-in-out infinite alternate; }
+@keyframes sfa-hv-wait { to { opacity: 0.25; transform: scale(0.7); } }
+.sfa-fx .sfa-hv em {
+  position: absolute;
+  left: 50%; bottom: 3%;
+  transform: translateX(-50%);
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font: 700 11px/14px -apple-system, "Segoe UI", system-ui, sans-serif;
+  font-style: normal;
+  white-space: nowrap;
+}
+.sfa-fx .sfa-hv s { position: absolute; right: 2%; top: 2%; width: 30%; height: 30%; text-decoration: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4)); }
+.sfa-fx .sfa-hv s svg { display: block; width: 100%; height: 100%; }
+/* Classic / Minimal arrow styles: flat square highlights, like Chess.com's own */
+.sfa-hints.sfa-hints-flat .sfa-sq-from { background: color-mix(in srgb, var(--sfa-c) 55%, transparent); opacity: 0.8; }
+.sfa-hints.sfa-hints-flat .sfa-sq-to { background: color-mix(in srgb, var(--sfa-c) 35%, transparent); }
+.sfa-hints.sfa-hints-flat .sfa-glow,
+.sfa-hints.sfa-hints-flat .sfa-corners,
+.sfa-hints.sfa-hints-flat .sfa-ripple { display: none; }
+
+/* ================================================================ v6 panel: tabs, review, buttons */
+#sfa-dock .sfa-tabs { display: flex; padding: 0 12px; gap: 4px; border-bottom: 1px solid var(--color-border-default, rgba(255, 255, 255, 0.1)); }
+#sfa-dock .sfa-tab {
+  position: relative;
+  padding: 8px 10px 9px;
+  font-family: var(--font-family-heading, "Chess Sans", sans-serif), "Chess Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-subtle, rgba(255, 255, 255, 0.5));
+}
+#sfa-dock .sfa-tab:hover { color: var(--color-text-bolder, rgba(255, 255, 255, 0.85)); }
+#sfa-dock .sfa-tab.sfa-on { color: var(--color-text-boldest, #fff); }
+#sfa-dock .sfa-tab.sfa-on::after { content: ''; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--color-bg-success, #81b64c); }
+#sfa-dock .sfa-rv { display: none; }
+#sfa-dock.sfa-view-review .sfa-rv { display: block; }
+#sfa-dock.sfa-view-review .sfa-opts,
+#sfa-dock.sfa-view-review .sfa-lines,
+#sfa-dock.sfa-view-review .sfa-fb,
+#sfa-dock.sfa-view-review .sfa-eco,
+#sfa-dock.sfa-view-review .sfa-trainer { display: none !important; }
+
+/* Chess.com buttons: green primary with the darker "3D" bottom edge */
+#sfa-dock .sfa-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 5px;
+  background: var(--color-bg-subtle, rgba(255, 255, 255, 0.1));
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.22);
+  color: var(--color-text-bolder, rgba(255, 255, 255, 0.85));
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  transition: filter 0.1s, transform 0.05s;
+}
+#sfa-dock .sfa-btn:hover { filter: brightness(1.15); }
+#sfa-dock .sfa-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.22); }
+#sfa-dock .sfa-btn-primary {
+  background: var(--color-bg-success, #81b64c);
+  color: #fff;
+  box-shadow: 0 4px 0 #45753c, 0 6px 8px rgba(0, 0, 0, 0.2);
+  font-family: var(--font-family-heading, "Chess Sans", sans-serif), "Chess Sans", sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+  height: 46px;
+  width: 100%;
+  margin-top: 12px;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
+}
+#sfa-dock .sfa-btn-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #45753c; }
+#sfa-dock .sfa-btn-sm { height: 34px; font-size: 15px; margin-top: 10px; box-shadow: 0 3px 0 #45753c; }
+
+#sfa-dock .sfa-rv-intro { padding: 18px 16px 20px; text-align: center; }
+#sfa-dock .sfa-rv-ic { width: 44px; height: 44px; margin: 0 auto 8px; }
+#sfa-dock .sfa-rv-ic svg { width: 44px; height: 44px; }
+#sfa-dock .sfa-rv-intro h2 {
+  font-family: var(--font-family-heading, "Chess Sans", sans-serif), "Chess Sans", sans-serif;
+  font-size: 20px; font-weight: 800; line-height: 26px;
+  color: var(--color-text-boldest, #fff);
+}
+#sfa-dock .sfa-rv-intro p { margin-top: 6px; color: var(--color-text-default, rgba(255, 255, 255, 0.72)); }
+#sfa-dock .sfa-rv-err { color: #fa412d !important; font-weight: 600; }
+#sfa-dock .sfa-prog { height: 8px; margin: 14px 0 4px; border-radius: 4px; background: var(--color-bg-subtle, rgba(255, 255, 255, 0.1)); overflow: hidden; }
+#sfa-dock .sfa-prog i { display: block; height: 100%; border-radius: 4px; background: var(--color-bg-success, #81b64c); transition: width 0.25s ease; }
+#sfa-dock .sfa-rv-intro .sfa-btn:not(.sfa-btn-primary) { margin-top: 12px; }
+
+#sfa-dock .sfa-graph { display: block; width: 100%; height: 72px; cursor: pointer; }
+#sfa-dock .sfa-gr-bg { fill: #403d39; }
+#sfa-dock .sfa-gr-w { fill: #fff; }
+#sfa-dock .sfa-gr-mid { stroke: #8b8987; stroke-width: 1; stroke-opacity: 0.5; vector-effect: non-scaling-stroke; }
+#sfa-dock .sfa-gr-sel { stroke: #81b64c; stroke-width: 2; vector-effect: non-scaling-stroke; }
+#sfa-dock .sfa-rv-acc { display: grid; grid-template-columns: 1fr 64px 64px; align-items: center; gap: 8px; padding: 10px 16px 4px; }
+#sfa-dock .sfa-rv-lab { font-weight: 600; color: var(--color-text-bolder, rgba(255, 255, 255, 0.85)); }
+#sfa-dock .sfa-acc {
+  display: block; text-align: center; padding: 4px 0; border-radius: 5px;
+  font-family: var(--font-family-heading, "Chess Sans", sans-serif), "Chess Sans", sans-serif;
+  font-size: 18px; font-weight: 800;
+}
+#sfa-dock .sfa-acc-w { background: #fff; color: #312e2b; }
+#sfa-dock .sfa-acc-b { background: #312e2b; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15); }
+#sfa-dock .sfa-rv-table { padding: 4px 16px 8px; }
+#sfa-dock .sfa-rv-row { display: grid; grid-template-columns: 1fr 64px 24px 64px; align-items: center; gap: 0 8px; height: 26px; font-weight: 600; }
+#sfa-dock .sfa-rv-row:nth-child(n + 6) { margin-top: 0; }
+#sfa-dock .sfa-rv-row:nth-child(6) { margin-top: 6px; }
+#sfa-dock .sfa-rv-n { text-align: center; font-size: 14px; font-weight: 800; }
+#sfa-dock .sfa-rv-ic2 svg { width: 20px; height: 20px; margin: 0 auto; }
+#sfa-dock .sfa-rv-sel { display: flex; gap: 8px; align-items: center; margin: 4px 12px 8px; padding: 8px 10px; border-radius: 5px; background: var(--color-bg-subtle, rgba(255, 255, 255, 0.06)); }
+#sfa-dock .sfa-rv-sel b { display: block; font-size: 14px; }
+#sfa-dock .sfa-rv-sel span:not(.sfa-fb-icon) { display: block; font-size: 12px; color: var(--color-text-subtle, rgba(255, 255, 255, 0.5)); }
+#sfa-dock .sfa-rv-moves {
+  max-height: 168px;
+  overflow-y: auto;
+  margin: 0 12px;
+  padding: 2px 0;
+  border-top: 1px solid var(--color-border-default, rgba(255, 255, 255, 0.1));
+  scrollbar-width: thin;
+}
+#sfa-dock .sfa-rv-mrow { display: grid; grid-template-columns: 34px 1fr 1fr; align-items: center; height: 26px; }
+#sfa-dock .sfa-rv-mrow:nth-child(odd) { background: rgba(0, 0, 0, 0.08); }
+#sfa-dock .sfa-rv-mrow .sfa-num { padding-left: 6px; color: var(--color-text-subtle, rgba(255, 255, 255, 0.5)); }
+#sfa-dock .sfa-rv-mv { display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 4px; border-radius: 3px; font-weight: 600; color: var(--color-text-bolder, rgba(255, 255, 255, 0.85)); text-align: left; }
+#sfa-dock .sfa-rv-mv i { display: block; width: 16px; height: 16px; flex: none; }
+#sfa-dock .sfa-rv-mv i svg { width: 16px; height: 16px; }
+#sfa-dock .sfa-rv-mv:hover { background: var(--color-bg-subtle, rgba(255, 255, 255, 0.1)); }
+#sfa-dock .sfa-rv-mv.sfa-on { background: var(--color-bg-subtle, rgba(255, 255, 255, 0.16)); box-shadow: inset 0 -2px 0 var(--color-bg-success, #81b64c); color: var(--color-text-boldest, #fff); }
+#sfa-dock .sfa-rv-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 12px; }
+#sfa-dock .sfa-rv-actions .sfa-btn { flex: 1 1 auto; }
+
+/* line player (under the explanation) */
+#sfa-dock .sfa-lp { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
+#sfa-dock .sfa-lp button {
+  width: 34px; height: 28px; border-radius: 5px;
+  background: var(--color-bg-subtle, rgba(255, 255, 255, 0.1));
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.22);
+  color: var(--color-text-bolder, rgba(255, 255, 255, 0.85));
+  font-size: 12px; line-height: 28px; text-align: center;
+}
+#sfa-dock .sfa-lp button:hover:not(:disabled) { filter: brightness(1.2); }
+#sfa-dock .sfa-lp button:disabled { opacity: 0.4; cursor: default; }
+#sfa-dock .sfa-lp .sfa-lp-play { background: var(--color-bg-success, #81b64c); color: #fff; box-shadow: 0 2px 0 #45753c; }
+#sfa-dock .sfa-lp-k { margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--color-text-subtle, rgba(255, 255, 255, 0.5)); }
+
+/* opening trainer (under the opening name) */
+#sfa-dock .sfa-trainer { padding: 0 12px 10px; }
+#sfa-dock .sfa-tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+#sfa-dock .sfa-tr-k { font-weight: 600; color: var(--color-text-bolder, rgba(255, 255, 255, 0.85)); margin-right: 2px; }
+#sfa-dock .sfa-tr-sub { width: 100%; font-size: 12px; color: var(--color-text-subtle, rgba(255, 255, 255, 0.5)); }
+#sfa-dock .sfa-tr-out .sfa-tr-k { color: #ffa459; }
+#sfa-dock .sfa-tr-mv { padding: 1px 7px; border-radius: 10px; background: rgba(168, 136, 101, 0.22); color: #d9b38c; font-weight: 600; font-size: 12px; cursor: help; }
+
+/* popover additions */
+#sfa-dock .sfa-seg-s button { width: auto; padding: 0 6px; font-size: 11px; }
+#sfa-dock .sfa-pop-row > span, #sfa-dock .sfa-pop-row > label { white-space: nowrap; }
+/* long review panels scroll inside the window */
+#sfa-dock .sfa-rv { max-height: calc(100vh - 110px); overflow-y: auto; scrollbar-width: thin; }
+#sfa-dock .sfa-pop-acts { display: flex; gap: 8px; padding: 8px 12px 4px; }
+#sfa-dock .sfa-pop-acts .sfa-btn { flex: 1; height: 30px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sfa-boardsvg *, .sfa-hints *, #sfa-panel, #sfa-panel * { animation: none !important; transition: none !important; }
+  .sfa-piece-glow, .sfa-piece-target, .sfa-hints *, .sfa-fx *, .sfa-boardsvg *, .sfa-badges *, #sfa-dock, #sfa-dock *, #sfa-evalbar * { animation: none !important; transition: none !important; }
 }

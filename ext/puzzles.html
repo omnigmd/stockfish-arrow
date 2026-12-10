@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" class="dark-mode">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzles from your mistakes · Stockfish Arrow</title>
+<link rel="icon" href="icons/icon48.png">
+<link rel="stylesheet" href="puzzles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="#81b64c" d="M4.2 21.2 2.8 19.8 14.6 8l-1.8-.4L21 3l-4.6 8.2-.4-1.8z"/></svg>
+    <span>Stockfish Arrow</span>
+  </div>
+  <nav><span class="nav-on">Puzzles</span></nav>
+</header>
+
+<main class="layout">
+  <section class="board-col">
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+      <svg class="arrows" id="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="side-hd">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M10 2.5a2.5 2.5 0 0 1 2.45 3H16a1 1 0 0 1 1 1v3.55a2.5 2.5 0 1 1 0 4.9V18.5a1 1 0 0 1-1 1h-3.55a2.5 2.5 0 1 0-4.9 0H4a1 1 0 0 1-1-1v-3.55a2.5 2.5 0 1 0 0-4.9V6.5a1 1 0 0 1 1-1h3.55A2.5 2.5 0 0 1 10 2.5z"/></svg>
+      <h1>Puzzles from your mistakes</h1>
+    </div>
+
+    <div class="status" id="status">
+      <div class="status-tile" id="tile"></div>
+      <div>
+        <div class="status-title" id="statusTitle">Loading…</div>
+        <div class="status-sub" id="statusSub"></div>
+      </div>
+    </div>
+
+    <div class="info" id="info"></div>
+
+    <div class="btns">
+      <button type="button" class="btn" id="hint">Hint</button>
+      <button type="button" class="btn" id="solution">Solution</button>
+      <button type="button" class="btn btn-primary" id="next">Next Puzzle</button>
+    </div>
+    <div class="btns small">
+      <button type="button" class="btn" id="prev">◀ Previous</button>
+      <button type="button" class="btn" id="retry">Retry</button>
+      <button type="button" class="btn btn-danger" id="del">Delete</button>
+    </div>
+
+    <div class="list-hd">
+      <span id="count"></span>
+      <div class="seg" id="filter"><button data-v="all" class="on">All</button><button data-v="unsolved">Unsolved</button></div>
+    </div>
+    <div class="list" id="list"></div>
+  </aside>
+</main>
+<script src="lib/chess.js"></script>
+<script src="lib/pieces.js"></script>
+<script src="puzzles.js"></script>
+</body>
+</html>

@@ -1,131 +1,256 @@
 <!DOCTYPE html>
-<html>
+<html lang="en" class="dark-mode">
 <head>
-  <meta charset="utf-8">
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; width: 330px;
-      font: 600 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      color: #ffffff; background: #312e2b;
-    }
-    header {
-      display: flex; align-items: center; gap: 10px; padding: 12px 14px;
-      background: #21201d;
-    }
-    header img { width: 30px; height: 30px; border-radius: 6px; }
-    header h1 { margin: 0; font-size: 16px; font-weight: 800; }
-    header p { margin: 0; font-size: 11px; color: #a7a6a2; font-weight: 600; }
-    header .switch { margin-left: auto; }
-    main { padding: 4px 10px 12px; }
-    .card { background: #262522; border-radius: 8px; padding: 2px 12px; margin-top: 10px; }
-    .card h2 {
-      margin: 10px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .7px; color: #8b8987; font-weight: 800;
-    }
-    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; }
-    .row + .row { border-top: 1px solid #3c3a37; }
-    label { font-weight: 700; color: #ffffff; }
-    small { display: block; color: #a7a6a2; font-weight: 500; font-size: 11px; }
-    .val { color: #81b64c; font-weight: 800; font-variant-numeric: tabular-nums; }
-    input[type=range] { width: 100%; accent-color: #81b64c; margin: 2px 0 8px; }
-    select {
-      border: 0; border-radius: 5px; padding: 6px 8px; background: #3c3a37; color: #ffffff;
-      font: inherit; font-weight: 700; cursor: pointer;
-    }
-    .seg { display: flex; gap: 4px; }
-    .seg button {
-      border: 0; padding: 6px 12px; border-radius: 5px; background: #3c3a37; color: #c3c2c1;
-      font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 #2b2926;
-      transform: translateY(-1px);
-    }
-    .seg button:hover { color: #ffffff; background: #4b4847; }
-    .seg button.on { background: #81b64c; color: #ffffff; box-shadow: 0 3px 0 #45753c; }
-    .switch { position: relative; width: 42px; height: 24px; flex: none; }
-    .switch input { opacity: 0; width: 0; height: 0; }
-    .slider { position: absolute; inset: 0; background: #4b4847; border-radius: 24px; cursor: pointer; transition: .2s; }
-    .slider::before {
-      content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px;
-      background: #ffffff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.4);
-    }
-    .switch input:checked + .slider { background: #81b64c; }
-    .switch input:checked + .slider::before { transform: translateX(18px); }
-    .hint { margin: 12px 4px 0; font-size: 11px; color: #a7a6a2; font-weight: 600; }
-    kbd { background: #3c3a37; border-radius: 3px; padding: 1px 5px; font-size: 10px; color: #ffffff; box-shadow: 0 2px 0 #2b2926; }
-    .hidden { display: none; }
-    .swatches { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: middle; }
-    .swatches i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
-  </style>
+<meta charset="utf-8">
+<title>Stockfish Arrow</title>
+<style>
+  /* Chess.com design tokens — dark mode */
+  :root, .dark-mode {
+    --globalSiteBackground: #312e2b;
+    --color-bg-opaque: #262421;
+    --color-bg-secondary: rgba(0, 0, 0, .2);
+    --color-bg-tertiary: rgba(0, 0, 0, .14);
+    --color-bg-subtle: rgba(255, 255, 255, .1);
+    --color-bg-success: #81b64c;
+    --color-border-default: rgba(255, 255, 255, .1);
+    --color-text-boldest: #fff;
+    --color-text-bolder: rgba(255, 255, 255, .85);
+    --color-text-default: rgba(255, 255, 255, .72);
+    --color-text-subtle: rgba(255, 255, 255, .5);
+    --color-icon-bolder: rgba(255, 255, 255, .72);
+    --select-bg: rgba(0, 0, 0, .2);
+    --select-hover: rgba(0, 0, 0, .3);
+    --kbd-bg: rgba(255, 255, 255, .1);
+  }
+  /* Chess.com design tokens — light mode */
+  .light-mode {
+    --globalSiteBackground: #f8f8f8;
+    --color-bg-opaque: #fff;
+    --color-bg-secondary: #fff;
+    --color-bg-tertiary: #f1f1f1;
+    --color-bg-subtle: #dad8d6;
+    --color-bg-success: #81b64c;
+    --color-border-default: #dad8d6;
+    --color-text-boldest: #312e2b;
+    --color-text-bolder: #4b4847;
+    --color-text-default: #666564;
+    --color-text-subtle: #8b8987;
+    --color-icon-bolder: #666564;
+    --select-bg: #f1f1f1;
+    --select-hover: #e7e6e5;
+    --kbd-bg: #e7e6e5;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { background: var(--globalSiteBackground); }
+  body {
+    width: 340px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    line-height: 1.43;
+    color: var(--color-text-default);
+    -webkit-font-smoothing: antialiased;
+  }
+  .panel { background: var(--color-bg-secondary); min-height: 100%; }
+
+  /* .cc-sidebar-header-component */
+  .hd {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    height: 48px;
+    background: var(--color-bg-tertiary);
+    box-shadow: inset 0 -1px 0 var(--color-border-default);
+  }
+  .hd svg { color: var(--color-icon-bolder); }
+  .hd h1 { font-family: "Chess Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; font-size: 17px; font-weight: 600; line-height: 20px; color: var(--color-text-bolder); }
+
+  /* settings sections, like Chess.com's settings modal */
+  .sec { padding: 4px 16px 8px; }
+  .sec + .sec { box-shadow: inset 0 1px 0 var(--color-border-default); }
+  .sec-title { padding: 12px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--color-text-subtle); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+  .row label.name { font-size: 14px; font-weight: 600; color: var(--color-text-bolder); cursor: pointer; }
+
+  /* .cc-switch-component */
+  .switch { position: relative; width: 24px; height: 12px; flex: none; }
+  .switch input { position: absolute; inset: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); opacity: 0; }
+  .switch label { display: block; height: 100%; border-radius: 12px; background: var(--color-bg-subtle); cursor: pointer; transition: background-color .2s; }
+  .switch span { display: block; width: 12px; height: 12px; border-radius: 50%; background: #dad8d6; transition: background-color .2s, transform .2s; }
+  .switch input:checked + label { background: var(--color-bg-success); }
+  .switch input:checked + label span { background: #f1f1f1; transform: translateX(12px); }
+  .switch input:focus-visible + label { box-shadow: 0 0 0 2px #48c1f9; }
+
+  /* .cc-select-component */
+  .select { position: relative; flex: none; }
+  .select select {
+    appearance: none; -webkit-appearance: none;
+    height: 32px; width: 148px; padding: 0 32px 0 12px;
+    border: 0; border-radius: 5px;
+    background: var(--select-bg);
+    box-shadow: inset 0 0 0 1px var(--color-border-default);
+    color: var(--color-text-bolder);
+    font: 600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Helvetica, Arial, sans-serif;
+    cursor: pointer; outline: none;
+  }
+  .select select:hover { background: var(--select-hover); }
+  .select select:focus-visible { box-shadow: 0 0 0 2px #48c1f9; }
+  .select select option { background: var(--color-bg-opaque); color: var(--color-text-bolder); }
+  .select::after {
+    content: ""; position: absolute; right: 12px; top: 50%; width: 7px; height: 7px; margin-top: -6px;
+    border-right: 2px solid var(--color-text-default); border-bottom: 2px solid var(--color-text-default);
+    transform: rotate(45deg); pointer-events: none;
+  }
+
+  .foot { padding: 10px 16px 14px; box-shadow: inset 0 1px 0 var(--color-border-default); font-size: 12px; color: var(--color-text-subtle); }
+  kbd {
+    display: inline-block; padding: 0 5px; margin: 0 1px; border-radius: 3px;
+    background: var(--kbd-bg); color: var(--color-text-bolder);
+    font: 600 11px/18px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+  .pbtn { height: 28px; padding: 0 14px; border: 0; border-radius: 5px; background: var(--color-bg-success, #81b64c); color: #fff; font: 700 13px/28px inherit; box-shadow: 0 2px 0 #45753c; cursor: pointer; }
+  .pbtn:active { transform: translateY(1px); box-shadow: 0 1px 0 #45753c; }
+  .swatches { display: flex; gap: 6px; align-items: center; }
+  .swatches button { width: 20px; height: 20px; border-radius: 50%; border: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+  .swatches button.on { box-shadow: 0 0 0 2px var(--color-bg-secondary, #262522), 0 0 0 4px var(--color-text-bolder, #fff); }
+  .swatches .sw-auto { width: auto; padding: 0 8px; border-radius: 10px; font: 600 11px/20px inherit; color: var(--color-text-bolder, #fff); background: var(--color-bg-subtle, rgba(255,255,255,.1)); }
+</style>
 </head>
 <body>
-  <header>
-    <img src="icons/icon48.png" alt="">
-    <div><h1>Stockfish Arrow</h1><p>Stockfish 19 · Chess.com &amp; Lichess</p></div>
-    <span class="switch" title="On / off"><input type="checkbox" id="enabled"><span class="slider"></span></span>
-  </header>
+<div class="panel">
+  <div class="hd">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M4.2 21.2 2.8 19.8 14.6 8l-1.8-.4L21 3l-4.6 8.2-.4-1.8z"/></svg>
+    <h1>Stockfish Arrow</h1>
+  </div>
 
-  <main>
-    <div class="card">
-      <h2>Engine</h2>
-      <div class="row">
-        <div><label>Strength</label><small id="engineHint"></small></div>
-        <div class="seg" id="engineSeg"><button data-v="full">Max</button><button data-v="lite">Fast</button></div>
-      </div>
-      <div class="row">
-        <label>Search by</label>
-        <div class="seg" id="modeSeg"><button data-v="depth">Depth</button><button data-v="time">Time</button></div>
-      </div>
-      <div id="depthBox">
-        <div class="row" style="padding-bottom:0"><label for="depth">Depth</label><span class="val" id="depthVal"></span></div>
-        <input type="range" id="depth" min="8" max="34" step="1">
-      </div>
-      <div id="timeBox" class="hidden">
-        <div class="row" style="padding-bottom:0"><label for="seconds">Think time</label><span class="val" id="secondsVal"></span></div>
-        <input type="range" id="seconds" min="0.5" max="10" step="0.5">
+  <div class="sec">
+    <div class="sec-title">Analysis</div>
+    <div class="row">
+      <label class="name" for="enabled">Analysis</label>
+      <div class="switch"><input type="checkbox" id="enabled"><label for="enabled"><span></span></label></div>
+    </div>
+    <div class="row">
+      <label class="name" for="showEval">Show Analysis Panel</label>
+      <div class="switch"><input type="checkbox" id="showEval"><label for="showEval"><span></span></label></div>
+    </div>
+    <div class="row">
+      <label class="name" for="explain">Explain Best Move</label>
+      <div class="switch"><input type="checkbox" id="explain"><label for="explain"><span></span></label></div>
+    </div>
+    <div class="row">
+      <label class="name" for="threats">Show Threats</label>
+      <div class="switch"><input type="checkbox" id="threats"><label for="threats"><span></span></label></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-title">Engine</div>
+    <div class="row">
+      <label class="name" for="depth">Depth</label>
+      <div class="select"><select id="depth">
+        <option value="8">8 (Instant)</option>
+        <option value="10">10</option>
+        <option value="12">12 (Fast)</option>
+        <option value="14">14</option>
+        <option value="16">16 (Standard)</option>
+        <option value="18">18</option>
+        <option value="20">20 (Deep)</option>
+        <option value="22">22</option>
+        <option value="24">24</option>
+        <option value="26">26 (Maximum)</option>
+      </select></div>
+    </div>
+    <div class="row">
+      <label class="name" for="multipv">Number of Lines</label>
+      <div class="select"><select id="multipv">
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+      </select></div>
+    </div>
+    <div class="row">
+      <label class="name" for="side">Side to Move</label>
+      <div class="select"><select id="side">
+        <option value="auto">Auto</option>
+        <option value="w">White</option>
+        <option value="b">Black</option>
+      </select></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-title">Training</div>
+    <div class="row">
+      <label class="name" for="hintMode">Show Best Move</label>
+      <div class="select"><select id="hintMode">
+        <option value="full">Right Away</option>
+        <option value="hint">Hint First</option>
+      </select></div>
+    </div>
+    <div class="row">
+      <label class="name" for="hover">Hover Preview</label>
+      <div class="switch"><input type="checkbox" id="hover"><label for="hover"><span></span></label></div>
+    </div>
+    <div class="row">
+      <label class="name" for="trainer">Opening Trainer</label>
+      <div class="switch"><input type="checkbox" id="trainer"><label for="trainer"><span></span></label></div>
+    </div>
+    <div class="row">
+      <label class="name" for="reviewDepth">Game Review Depth</label>
+      <div class="select"><select id="reviewDepth">
+        <option value="10">10 (Fast)</option>
+        <option value="12">12 (Standard)</option>
+        <option value="14">14</option>
+        <option value="16">16 (Deep)</option>
+      </select></div>
+    </div>
+    <div class="row">
+      <span class="name">Mistake Puzzles</span>
+      <button type="button" class="pbtn" id="openPuzzles">Open</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-title">Board Effects</div>
+    <div class="row">
+      <label class="name" for="arrowTheme">Arrow Style</label>
+      <div class="select"><select id="arrowTheme">
+        <option value="neon">Neon</option>
+        <option value="classic">Classic</option>
+        <option value="minimal">Minimal</option>
+      </select></div>
+    </div>
+    <div class="row">
+      <span class="name">Best Arrow Color</span>
+      <div class="swatches" id="bestColor">
+        <button type="button" data-c="" class="sw-auto" title="Auto (by move type)">Auto</button>
+        <button type="button" data-c="#81b64c" style="background:#81b64c" title="Green"></button>
+        <button type="button" data-c="#48c1f9" style="background:#48c1f9" title="Blue"></button>
+        <button type="button" data-c="#ffaa00" style="background:#ffaa00" title="Orange"></button>
+        <button type="button" data-c="#e04fd0" style="background:#e04fd0" title="Pink"></button>
       </div>
     </div>
-
-    <div class="card">
-      <h2>On the board</h2>
-      <div class="row">
-        <label for="multipv">Arrows <span class="swatches"><i style="background:#81b64c"></i><i style="background:#f7c631"></i><i style="background:#5c8bb0"></i></span></label>
-        <select id="multipv">
-          <option value="1">Best move</option>
-          <option value="2">Top 2</option>
-          <option value="3">Top 3</option>
-        </select>
-      </div>
-      <div class="row"><div><label>Show moves</label><small id="revealHint">Arrows appear right away</small></div>
-        <div class="seg" id="revealSeg"><button data-v="always">Always</button><button data-v="hint">Press H</button></div></div>
-      <div class="row"><div><label for="highlight">Highlight squares</label><small>Glow on the piece to move and its target</small></div>
-        <span class="switch"><input type="checkbox" id="highlight"><span class="slider"></span></span></div>
-      <div class="row"><div><label for="followup">Expected reply</label><small>Dashed arrow for the opponent's best answer</small></div>
-        <span class="switch"><input type="checkbox" id="followup"><span class="slider"></span></span></div>
-      <div class="row"><div><label for="threat">Threats</label><small>Red arrow: what the opponent wants to do</small></div>
-        <span class="switch"><input type="checkbox" id="threat"><span class="slider"></span></span></div>
-      <div class="row"><div><label for="grade">Grade moves</label><small>Chess.com labels: brilliant, great, best, book, mistake, miss, blunder…</small></div>
-        <span class="switch"><input type="checkbox" id="grade"><span class="slider"></span></span></div>
-      <div class="row"><label for="evalBar">Eval bar</label>
-        <span class="switch"><input type="checkbox" id="evalBar"><span class="slider"></span></span></div>
-      <div class="row"><div><label for="panel">Analysis panel</label><small>Drag to move · double-click header to reset</small></div>
-        <span class="switch"><input type="checkbox" id="panel"><span class="slider"></span></span></div>
-      <div class="row"><div><label for="myTurnOnly">Only on my turn</label><small>Hide arrows while the opponent moves</small></div>
-        <span class="switch"><input type="checkbox" id="myTurnOnly"><span class="slider"></span></span></div>
+    <div class="row">
+      <label class="name" for="fxOutline">Piece Outline</label>
+      <div class="switch"><input type="checkbox" id="fxOutline"><label for="fxOutline"><span></span></label></div>
     </div>
-
-    <div class="card">
-      <div class="row">
-        <div><label for="side">Side to move</label><small>Only change if detection is wrong</small></div>
-        <select id="side">
-          <option value="auto">Auto</option>
-          <option value="w">White</option>
-          <option value="b">Black</option>
-        </select>
-      </div>
+    <div class="row">
+      <label class="name" for="fxGhost">Ghost Piece</label>
+      <div class="switch"><input type="checkbox" id="fxGhost"><label for="fxGhost"><span></span></label></div>
     </div>
+    <div class="row">
+      <label class="name" for="fxComet">Comet</label>
+      <div class="switch"><input type="checkbox" id="fxComet"><label for="fxComet"><span></span></label></div>
+    </div>
+    <div class="row">
+      <label class="name" for="fxSparkles">Sparkles</label>
+      <div class="switch"><input type="checkbox" id="fxSparkles"><label for="fxSparkles"><span></span></label></div>
+    </div>
+    <div class="row">
+      <label class="name" for="sounds">Sounds</label>
+      <div class="switch"><input type="checkbox" id="sounds"><label for="sounds"><span></span></label></div>
+    </div>
+  </div>
 
-    <div class="hint">On/off: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> · Copy FEN: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd><br>Pauses itself in games against people.</div>
-  </main>
-
-  <script src="popup.js"></script>
+  <div class="foot">Press <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> on the board to turn analysis on or off, and <kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> to show the move in hint mode. Drag the panel by its header; double-click it to snap back.</div>
+</div>
+<script src="popup.js"></script>
 </body>
 </html>

@@ -1,88 +1,60 @@
+// Stockfish Arrow v6 — popup (styled like Chess.com's settings, follows your Chess.com theme)
 const DEFAULTS = {
-  enabled: true,
-  engine: 'full',
-  mode: 'depth',
-  depth: 20,
-  seconds: 2,
-  multipv: 3,
-  side: 'auto',
-  evalBar: true,
-  panel: true,
-  grade: true,
-  threat: false,
-  followup: true,
-  highlight: true,
-  myTurnOnly: false,
-  reveal: 'always'
+  enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true,
+  hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
+  arrowTheme: 'neon', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, bestColor: '',
 };
+const SWITCHES = ['enabled', 'showEval', 'explain', 'threats', 'hover', 'trainer', 'sounds', 'fxComet', 'fxSparkles', 'fxGhost', 'fxOutline'];
+const SELECTS = { multipv: Number, side: String, hintMode: String, reviewDepth: Number, arrowTheme: String };
 const $ = (id) => document.getElementById(id);
-const save = (obj) => chrome.storage.sync.set(obj);
-const TOGGLES = ['enabled', 'evalBar', 'panel', 'grade', 'threat', 'followup', 'highlight', 'myTurnOnly'];
+const save = (o) => chrome.storage.sync.set(o);
 
-function setSeg(id, value) {
-  for (const b of $(id).querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === value);
+// Match the theme you last used on Chess.com (dark or light).
+function applyTheme(t) {
+  document.documentElement.classList.toggle('light-mode', t === 'light');
+  document.documentElement.classList.toggle('dark-mode', t !== 'light');
+}
+chrome.storage.local.get({ ccTheme: 'dark' }, (l) => applyTheme(l.ccTheme));
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area === 'local' && c.ccTheme) applyTheme(c.ccTheme.newValue);
+});
+
+// Keep the depth list valid even if an older version saved an odd depth.
+function setDepth(d) {
+  const sel = $('depth');
+  if (![...sel.options].some((o) => +o.value === +d)) {
+    const o = document.createElement('option');
+    o.value = d;
+    o.textContent = d;
+    sel.add(o, [...sel.options].find((x) => +x.value > +d) || null);
+  }
+  sel.value = String(d);
 }
 
-function showReveal(v) {
-  $('revealHint').textContent = v === 'hint' ? 'Hidden until you press H on the page' : 'Arrows appear right away';
-}
-
-function showMode(mode) {
-  $('depthBox').classList.toggle('hidden', mode !== 'depth');
-  $('timeBox').classList.toggle('hidden', mode !== 'time');
-}
-
-function showEngineHint(engine) {
-  const cores = navigator.hardwareConcurrency || 4;
-  $('engineHint').textContent =
-    engine === 'full'
-      ? `Full NNUE · ${Math.max(1, Math.min(cores - 1, 16))} thread${Math.max(1, Math.min(cores - 1, 16)) === 1 ? '' : 's'}`
-      : 'Lite NNUE · 1 thread, saves battery';
+function setSwatch(c) {
+  for (const b of $('bestColor').children) b.classList.toggle('on', b.dataset.c === (c || ''));
 }
 
 chrome.storage.sync.get(DEFAULTS, (s) => {
-  for (const k of TOGGLES) $(k).checked = !!s[k];
-  setSeg('engineSeg', s.engine);
-  setSeg('modeSeg', s.mode);
-  showMode(s.mode);
-  showEngineHint(s.engine);
-  $('depth').value = s.depth;
-  $('depthVal').textContent = s.depth;
-  $('seconds').value = s.seconds;
-  $('secondsVal').textContent = s.seconds + 's';
-  $('multipv').value = String(s.multipv);
-  $('side').value = s.side;
-  setSeg('revealSeg', s.reveal);
-  showReveal(s.reveal);
+  for (const k of SWITCHES) $(k).checked = s[k] !== false;
+  for (const k in SELECTS) $(k).value = String(s[k]);
+  setDepth(s.depth);
+  setSwatch(s.bestColor);
 });
 
-for (const k of TOGGLES) $(k).addEventListener('change', (e) => save({ [k]: e.target.checked }));
-
-$('engineSeg').addEventListener('click', (e) => {
-  const v = e.target.dataset && e.target.dataset.v;
-  if (!v) return;
-  setSeg('engineSeg', v);
-  showEngineHint(v);
-  save({ engine: v });
-});
-$('modeSeg').addEventListener('click', (e) => {
-  const v = e.target.dataset && e.target.dataset.v;
-  if (!v) return;
-  setSeg('modeSeg', v);
-  showMode(v);
-  save({ mode: v });
-});
-
-$('depth').addEventListener('input', (e) => ($('depthVal').textContent = e.target.value));
+for (const k of SWITCHES) $(k).addEventListener('change', (e) => save({ [k]: e.target.checked }));
+for (const k in SELECTS) $(k).addEventListener('change', (e) => save({ [k]: SELECTS[k](e.target.value) }));
 $('depth').addEventListener('change', (e) => save({ depth: +e.target.value }));
-$('seconds').addEventListener('input', (e) => ($('secondsVal').textContent = e.target.value + 's'));
-$('seconds').addEventListener('change', (e) => save({ seconds: +e.target.value }));
-$('multipv').addEventListener('change', (e) => save({ multipv: +e.target.value }));
-$('side').addEventListener('change', (e) => save({ side: e.target.value }));
-$('revealSeg').addEventListener('click', (e) => {
-  const v = e.target.dataset && e.target.dataset.v;
-  if (!v) return;
-  setSeg('revealSeg', v);
-  showReveal(v);
-  save({ reveal: v });
+$('bestColor').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) save({ bestColor: b.dataset.c });
+});
+$('openPuzzles').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('puzzles.html') }));
+
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area !== 'sync') return;
+  for (const k of SWITCHES) if (c[k]) $(k).checked = c[k].newValue !== false;
+  for (const k in SELECTS) if (c[k]) $(k).value = String(c[k].newValue);
+  if (c.depth) setDepth(c.depth.newValue);
+  if (c.bestColor) setSwatch(c.bestColor.newValue);
 });

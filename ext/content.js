@@ -1,193 +1,102 @@
-// Stockfish Arrow v5 — content script
-// Reads the board on Chess.com / Lichess, works out the exact position, asks Stockfish for the best
-// moves, and draws arrows, an eval bar, a lines panel, move grades and threats.
+// Stockfish Arrow v6 — content script
+// Reads the board on Chess.com / Lichess, works out the exact position, asks Stockfish for the
+// best moves, and draws arrows, square highlights and a side dock with the evaluation.
 
 (() => {
   'use strict';
 
   const Chess = globalThis.SFA_Chess;
+  const Explain = globalThis.SFA_Explain;
+  const OPENINGS = globalThis.SFA_OPENINGS || {};
   const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
-  const FILES = 'abcdefgh';
   const DEFAULTS = {
-    enabled: true,
-    engine: 'full', // 'full' | 'lite'
-    mode: 'depth', // 'depth' | 'time'
-    depth: 20,
-    seconds: 2,
-    multipv: 3,
-    side: 'auto',
-    evalBar: true,
-    panel: true,
-    grade: true,
-    threat: false,
-    followup: true,
-    highlight: true,
-    myTurnOnly: false,
-    reveal: 'always' // 'always' | 'hint' (hold/press H to show)
+    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true,
+    hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
+    arrowTheme: 'neon', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, bestColor: '',
   };
-  // Arrow colours
-  const ARROW = {
-    lines: ['#81b64c', '#f7c631', '#5c8bb0'], // best, 2nd, 3rd
-    reply: '#e6e6e6',
-    threat: '#fa412d'
+  // Move classifications, coloured like Chess.com's Game Review
+  const CLASS_COLOR = { best: '#81b64c', brilliant: '#26c2a3', great: '#749bbf', book: '#a88865' };
+  const CLASS_LABEL = { best: 'Best', brilliant: 'Brilliant', great: 'Great', book: 'Book' };
+  const STAR = (() => {
+    const p = [];
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 3.1 : 7, t = -Math.PI / 2 + (i * Math.PI) / 5;
+      p.push((12 + r * Math.cos(t)).toFixed(2) + ',' + (12.6 + r * Math.sin(t)).toFixed(2));
+    }
+    return p.join(' ');
+  })();
+  const ICON_TXT = (t, x) => `<text x="${x}" y="16.6" text-anchor="middle" font-size="13" font-weight="900" fill="#fff" font-family="-apple-system,Segoe UI,Arial,sans-serif">${t}</text>`;
+  const CLASS_ICON = {
+    best: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="${'#81b64c'}"/><polygon points="${STAR}" fill="#fff"/></svg>`,
+    brilliant: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#26c2a3"/>${ICON_TXT('!!', 12)}</svg>`,
+    great: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#749bbf"/>${ICON_TXT('!', 12)}</svg>`,
+    book: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#a88865"/><path fill="#fff" d="M5.5 7.6c2.4-.5 4.4-.1 5.9 1.1v8.2c-1.5-1.1-3.5-1.5-5.9-1V7.6zm13 0c-2.4-.5-4.4-.1-5.9 1.1v8.2c1.5-1.1 3.5-1.5 5.9-1V7.6z"/></svg>`,
   };
-  // Chess.com-style move labels and icons live in lib/grade.js (shared with the website)
-  const G = globalThis.SFA_grade;
-  const GRADES = G.GRADES;
+  const ARROW_ALT = ['#ffaa00', '#48c1f9']; // 2nd and 3rd lines: Chess.com's orange and blue arrow colours
+  const THREAT_COLOR = '#cb3430';
+  const FILES = 'abcdefgh';
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
 
   let settings = { ...DEFAULTS };
-  let panelPos = null; // {x, y} if the user dragged the panel
-  let panelCollapsed = false;
-  let hintShown = false; // in 'hint' mode: revealed for the current position
-  let paused = false; // live game against a person: analysis is switched off
-
-  // ------------------------------------------------------------------ fair-play guard
-  // Engine help only runs where it's fair: analysis boards, studies, lessons and games against
-  // the computer. On live or daily games against people it pauses itself.
-  function pageAllowed() {
-    const path = location.pathname;
-    if (SITE === 'chesscom') {
-      return /^\/(analysis|play\/computer|game\/computer|practice|lessons|explorer|drills|openings)(\/|$)/.test(path);
-    }
-    if (/^\/(analysis|study|editor|practice|learn|opening|broadcast)(\/|$)/.test(path)) return true;
-    // a Lichess game page: allowed only against Stockfish
-    const players = document.querySelectorAll('.ruser-top, .ruser-bottom, .ruser');
-    for (const el of players) if (/Stockfish|level\s*\d/i.test(el.textContent || '')) return true;
-    return false;
-  }
-  let pausedNote = null;
-  function showPaused(on) {
-    if (on && !pausedNote) {
-      pausedNote = document.createElement('div');
-      pausedNote.id = 'sfa-paused';
-      pausedNote.innerHTML = '<b>Stockfish Arrow is paused</b><span>Engine help is off in games against people. It works on analysis boards and games against the computer.</span><button title="Hide">×</button>';
-      pausedNote.querySelector('button').onclick = () => { pausedNote.style.display = 'none'; };
-      document.documentElement.appendChild(pausedNote);
-    }
-    if (pausedNote && !on) { pausedNote.remove(); pausedNote = null; }
-  }
-
-  // Current analysis state
-  let pos = null; // { fen, stm, prevFen, lastUci, lastSan, exact, source }
+  let pos = null; // { fen, stm, exact }
   let reqId = 0;
-  let lines = {}; // multipv -> { depth, cp, mate, pv, san, nps }
-  let threat = null; // { depth, cp, mate, pv, san }
-  let engineLabel = '';
+  let lines = {}; // multipv -> { depth, cp, mate, pv }
   let searchDone = false;
-
-  // Memory between positions
-  const evalCache = new Map(); // fenKey -> { depth, whiteCp, whiteMate, best, second }
-  const gradeCache = new Map(); // fenKey of the position after a move -> grade (for "Miss" detection)
-  let lastSig = ''; // board signature, so an unchanged board isn't re-resolved 5x a second
-  let preview = 0; // panel line being hovered (draws its moves as numbered arrows)
-  let lastOpening = null;
-  let lastExactFen = null; // last FEN we were certain about (for move-diff detection)
-  let moveListKey = '';
-  let moveListPositions = null; // [{ fen, uci, san }] for the replayed move list
-
   let boardEl = null;
   let flipped = false;
+  let openingName = '';
+  let engineName = 'Stockfish 19 Lite';
+  chrome.storage.local.get({ engineName: '' }, (l) => { if (l.engineName) engineName = l.engineName; });
+  chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && c.engineName) engineName = c.engineName.newValue; });
 
-  // ------------------------------------------------------------------ settings
+  // ---------------------------------------------------------------- settings
   chrome.storage.sync.get(DEFAULTS, (s) => {
     settings = { ...DEFAULTS, ...s };
-    chrome.storage.local.get({ panelPos: null, panelCollapsed: false }, (l) => {
-      panelPos = l.panelPos;
-      panelCollapsed = l.panelCollapsed;
-      refresh(true);
-    });
+    refresh(true);
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'sync') return;
-    const engineChanged = ['engine', 'mode', 'depth', 'seconds', 'multipv', 'threat', 'side'].some((k) => k in changes);
     for (const k in changes) settings[k] = changes[k].newValue;
+    const engineChanged = ['depth', 'multipv', 'side', 'enabled'].some((k) => k in changes);
+    if ('explain' in changes || 'threats' in changes) explKey = '';
+    if (['arrowTheme', 'fxComet', 'fxSparkles', 'fxGhost', 'bestColor', 'hintMode'].some((k) => k in changes)) { arrowSig = ''; lastHintKey = ''; }
+    if ('trainer' in changes) trainerCache.fen = '';
+    if ('hover' in changes) hoverClear();
     refresh(engineChanged);
-    scheduleRender();
+    render();
   });
 
+  // Alt+Shift+S toggles the helper on and off
   window.addEventListener('keydown', (e) => {
     if (e.altKey && e.shiftKey && (e.key === 'S' || e.key === 's')) {
       chrome.storage.sync.set({ enabled: !settings.enabled });
-      return;
     }
-    const typing = e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable="true"]');
-    if (typing) return;
-    if (e.altKey && e.shiftKey && (e.key === 'C' || e.key === 'c') && pos && !paused) {
-      navigator.clipboard.writeText(pos.fen).then(() => toast('FEN copied')).catch(() => {});
-      return;
-    }
-    if (!e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'h' || e.key === 'H') && settings.reveal === 'hint') {
-      hintShown = !hintShown;
-      scheduleRender();
-    }
+    // Alt+Shift+H shows the move when hints come first
+    if (e.altKey && e.shiftKey && (e.key === 'H' || e.key === 'h') && pos) reveal();
   });
-  function toast(text) {
-    const t = document.createElement('div');
-    t.className = 'sfa-toast';
-    t.textContent = text;
-    document.documentElement.appendChild(t);
-    setTimeout(() => t.remove(), 1600);
-  }
 
-  // ------------------------------------------------------------------ helpers
-  const isWhite = (p) => p && p === p.toUpperCase();
-  const fenKey = (fen) => fen.split(' ').slice(0, 4).join(' ');
-  const placementOf = (fen) => fen.split(' ')[0];
-  const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-  function winPct(whiteCp, mate, forWhite) {
-    let w;
-    if (mate !== null && mate !== undefined) w = mate > 0 ? 100 : 0;
-    else w = 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * whiteCp)) - 1);
-    return forWhite ? w : 100 - w;
-  }
-
-  // Score of a line from White's point of view
-  function whiteScore(line, stm) {
-    const s = stm === 'w' ? 1 : -1;
-    return {
-      cp: line.cp === null || line.cp === undefined ? null : line.cp * s,
-      mate: line.mate === null || line.mate === undefined ? null : line.mate * s
-    };
-  }
-
-  function formatScore(sc) {
-    if (sc.mate !== null) return (sc.mate > 0 ? '#' : '#-') + Math.abs(sc.mate);
-    if (sc.cp === null) return '…';
-    const v = sc.cp / 100;
-    return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
-  }
-
-  function pvToSan(fen, pv, max) {
-    const out = [];
-    try {
-      const g = new Chess(fen);
-      for (const uci of pv.slice(0, max)) {
-        const m = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
-        if (!m) break;
-        out.push(m.san);
-      }
-    } catch (_) {}
-    return out;
-  }
-
-  // ------------------------------------------------------------------ board reading
+  // ---------------------------------------------------------------- board reading
+  // The main board is the biggest visible one (Chess.com also shows small preview boards).
   function findBoard() {
-    if (SITE === 'lichess') {
-      const boards = [...document.querySelectorAll('cg-board')];
-      return boards.find((b) => b.offsetWidth > 100) || null;
+    const sel = SITE === 'lichess' ? 'cg-board' : 'wc-chess-board, chess-board, .board';
+    let best = null, bestArea = 0;
+    for (const b of document.querySelectorAll(sel)) {
+      if (SITE === 'chesscom' && !b.querySelector('.piece')) continue;
+      const r = b.getBoundingClientRect();
+      const area = r.width * r.height;
+      if (r.width > 120 && area > bestArea) { best = b; bestArea = area; }
     }
-    const cands = [...document.querySelectorAll('wc-chess-board, chess-board, .board')];
-    return cands.find((b) => b.offsetWidth > 100 && b.querySelector('.piece')) || null;
+    return best;
   }
 
   const emptyGrid = () => Array.from({ length: 8 }, () => Array(8).fill(null)); // grid[rank][file]
 
   function readChessCom(board) {
     const grid = emptyGrid();
-    let count = 0;
+    let count = 0, dragging = false;
     for (const el of board.querySelectorAll('.piece')) {
-      if (el.closest('.promotion-window')) continue;
+      if (el.closest('.promotion-window, .promotion-area')) continue;
+      if (el.classList.contains('dragging')) dragging = true;
       let type = null, sq = null;
       for (const c of el.classList) {
         if (/^[wb][pnbrqk]$/.test(c)) type = c;
@@ -200,6 +109,7 @@
       count++;
     }
     if (!count) return null;
+
     let lastTo = null;
     for (const el of board.querySelectorAll('.highlight')) {
       const sq = [...el.classList].find((c) => /^square-\d\d$/.test(c));
@@ -207,7 +117,7 @@
       const f = +sq[7] - 1, r = +sq[8] - 1;
       if (grid[r] && grid[r][f]) { lastTo = [f, r]; break; }
     }
-    return { grid, flipped: board.classList.contains('flipped'), lastTo };
+    return { grid, flipped: board.classList.contains('flipped'), lastTo, dragging };
   }
 
   function parseTranslate(el) {
@@ -227,10 +137,11 @@
     };
     const roles = { pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k' };
     const grid = emptyGrid();
-    let count = 0;
+    let count = 0, dragging = false;
     for (const el of board.querySelectorAll('piece')) {
       const cl = el.classList;
-      if (cl.contains('ghost') || cl.contains('fading') || cl.contains('dragging')) continue;
+      if (cl.contains('dragging')) { dragging = true; continue; }
+      if (cl.contains('ghost') || cl.contains('fading')) continue;
       const role = Object.keys(roles).find((r) => cl.contains(r));
       const color = cl.contains('white') ? 'w' : cl.contains('black') ? 'b' : null;
       const xy = parseTranslate(el);
@@ -247,7 +158,7 @@
       const sq = xy && toSquare(xy);
       if (sq && grid[sq[1]][sq[0]]) { lastTo = sq; break; }
     }
-    return { grid, flipped: isFlipped, lastTo };
+    return { grid, flipped: isFlipped, lastTo, dragging };
   }
 
   function gridToPlacement(grid) {
@@ -265,26 +176,25 @@
     }
     return rows.join('/');
   }
+  const placementOf = (fen) => fen.split(' ')[0];
 
-  // ------------------------------------------------------------------ move list reading
-  const FIGURINES = { '♔': 'K', '♕': 'Q', '♖': 'R', '♗': 'B', '♘': 'N', '♚': 'K', '♛': 'Q', '♜': 'R', '♝': 'B', '♞': 'N' };
+  // ---------------------------------------------------------------- move list → exact position
+  const FIGS = { '♔': 'K', '♕': 'Q', '♖': 'R', '♗': 'B', '♘': 'N', '♚': 'K', '♛': 'Q', '♜': 'R', '♝': 'B', '♞': 'N' };
   const SAN_RE = /(O-O-O|O-O|0-0-0|0-0|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=?[QRBN])?)[+#]?/;
 
   function cleanSan(text) {
     if (!text) return null;
-    let t = text.replace(/[♔♕♖♗♘♚♛♜♝♞]/g, (c) => FIGURINES[c]).replace(/\s+/g, '');
-    t = t.replace(/^\d+\.+/, '');
+    let t = text.replace(/[♔♕♖♗♘♚♛♜♝♞]/g, (c) => FIGS[c]).replace(/\s+/g, '').replace(/^\d+\.+/, '');
     const m = SAN_RE.exec(t);
-    if (!m) return null;
-    return m[1].replace(/0/g, 'O');
+    return m ? m[1].replace(/0/g, 'O') : null;
   }
 
+  // Chess.com draws piece letters as icon spans with data-figurine="N"; put the letter back.
   function nodeText(el) {
-    // Chess.com shows pieces as icon spans with data-figurine="N"; put the letter back in place.
     if (!el.querySelector('[data-figurine]')) return el.textContent;
-    const clone = el.cloneNode(true);
-    for (const f of clone.querySelectorAll('[data-figurine]')) f.replaceWith(f.getAttribute('data-figurine'));
-    return clone.textContent;
+    const c = el.cloneNode(true);
+    for (const f of c.querySelectorAll('[data-figurine]')) f.replaceWith(f.getAttribute('data-figurine'));
+    return c.textContent;
   }
 
   function readMoveList() {
@@ -295,10 +205,12 @@
     } else {
       const seen = new Set();
       for (const el of document.querySelectorAll(
-        'wc-simple-move-list .node, vertical-move-list .node, .move-list-wrapper .node, .play-controller-moves .node, .move-list .node'
+        'wc-simple-move-list .node, vertical-move-list .node, .move-list-wrapper .node, .play-controller-moves .node, .move-list .node, .main-line-ply'
       )) {
-        if (seen.has(el)) continue;
-        if (el.closest('.subline, .move-list-variation, .variation')) continue;
+        if (seen.has(el) || el.closest('.subline, .move-list-variation, .variation')) continue;
+        // a .main-line-ply inside a .node we already took is the same move
+        const parentNode = el.parentElement && el.parentElement.closest('.node');
+        if (parentNode && seen.has(parentNode)) continue;
         seen.add(el);
         els.push(el);
       }
@@ -311,147 +223,93 @@
     return out;
   }
 
-  function replayMoves(sans) {
+  let listKey = '', listPositions = [];
+  function replay(sans) {
     const key = sans.join(' ');
-    if (key === moveListKey) return moveListPositions;
-    moveListKey = key;
+    if (key === listKey) return listPositions;
+    listKey = key;
     const g = new Chess();
-    const list = [{ fen: g.fen(), uci: null, san: null }];
+    const out = [g.fen()];
     for (const san of sans) {
       let m = null;
       try { m = g.move(san, { strict: false }); } catch (_) { m = null; }
       if (!m) break;
-      list.push({ fen: g.fen(), uci: m.from + m.to + (m.promotion || ''), san: m.san });
+      out.push(g.fen());
     }
-    moveListPositions = list;
-    return list;
+    listPositions = out;
+    return out;
   }
 
-  // ------------------------------------------------------------------ working out the exact position
-  function findKing(grid, color) {
-    const k = color === 'w' ? 'K' : 'k';
-    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if (grid[r][f] === k) return [f, r];
-    return null;
+  // Board-only guess (last resort): side to move from the last-move highlight, castling from piece placement.
+  function findKing(grid, k) {
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if (grid[r][f] === k) return true;
+    return false;
   }
-
-  function attacked(grid, f, r, by) {
-    const own = (p) => p && (by === 'w' ? isWhite(p) : !isWhite(p));
-    const at = (x, y) => (x >= 0 && x < 8 && y >= 0 && y < 8 ? grid[y][x] : undefined);
-    const is = (p, t) => own(p) && p.toLowerCase() === t;
-    const pd = by === 'w' ? -1 : 1;
-    if (is(at(f - 1, r + pd), 'p') || is(at(f + 1, r + pd), 'p')) return true;
-    for (const [dx, dy] of [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]])
-      if (is(at(f + dx, r + dy), 'n')) return true;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++)
-      if ((dx || dy) && is(at(f + dx, r + dy), 'k')) return true;
-    const rays = (dirs, types) => {
-      for (const [dx, dy] of dirs) {
-        let x = f + dx, y = r + dy;
-        while (x >= 0 && x < 8 && y >= 0 && y < 8) {
-          const p = grid[y][x];
-          if (p) { if (own(p) && types.includes(p.toLowerCase())) return true; break; }
-          x += dx; y += dy;
-        }
-      }
-      return false;
-    };
-    return rays([[1, 0], [-1, 0], [0, 1], [0, -1]], 'rq') || rays([[1, 1], [1, -1], [-1, 1], [-1, -1]], 'bq');
-  }
-
-  // Last-resort guess when neither the move list nor the previous position explains the board.
   function guessFen(state) {
     const g = state.grid;
-    const wk = findKing(g, 'w'), bk = findKing(g, 'b');
-    if (!wk || !bk) return null;
-    for (let f = 0; f < 8; f++) {
-      if (g[0][f] && g[0][f].toLowerCase() === 'p') return null;
-      if (g[7][f] && g[7][f].toLowerCase() === 'p') return null;
-    }
+    if (!findKing(g, 'K') || !findKing(g, 'k')) return null;
     let stm;
     if (settings.side === 'w' || settings.side === 'b') stm = settings.side;
-    else if (state.lastTo) stm = isWhite(g[state.lastTo[1]][state.lastTo[0]]) ? 'b' : 'w';
-    else if (gridToPlacement(g) === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR') stm = 'w';
+    else if (state.lastTo) { const p = g[state.lastTo[1]][state.lastTo[0]]; stm = p === p.toUpperCase() ? 'b' : 'w'; }
+    else if (gridToPlacement(g) === START) stm = 'w';
     else stm = state.flipped ? 'b' : 'w';
-
-    const them = stm === 'w' ? 'b' : 'w';
-    const tk = them === 'w' ? wk : bk;
-    if (attacked(g, tk[0], tk[1], stm)) {
-      stm = them;
-      const k2 = stm === 'w' ? bk : wk;
-      if (attacked(g, k2[0], k2[1], stm)) return null;
-    }
     let castle = '';
     if (g[0][4] === 'K') { if (g[0][7] === 'R') castle += 'K'; if (g[0][0] === 'R') castle += 'Q'; }
     if (g[7][4] === 'k') { if (g[7][7] === 'r') castle += 'k'; if (g[7][0] === 'r') castle += 'q'; }
-    return `${gridToPlacement(g)} ${stm} ${castle || '-'} - 0 1`;
+    const placement = gridToPlacement(g);
+    for (const side of [stm, stm === 'w' ? 'b' : 'w']) {
+      const fen = `${placement} ${side} ${castle || '-'} - 0 1`;
+      try { new Chess(fen); return fen; } catch (_) {} // chess.js rejects impossible positions (e.g. wrong side in check)
+    }
+    return null;
   }
 
+  let lastExact = null; // last position we were certain about
   function resolvePosition(state) {
     const placement = gridToPlacement(state.grid);
     const forced = settings.side === 'w' || settings.side === 'b';
 
-    // 1) Replay the site's move list and find the ply that matches the board (also works when
-    //    you click back through the game).
     if (!forced) {
+      // 1) The site's move list, replayed. Works when you click back through a game too.
       const sans = readMoveList();
       if (sans.length) {
-        const list = replayMoves(sans);
+        const list = replay(sans);
         for (let i = list.length - 1; i >= 0; i--) {
-          if (placementOf(list[i].fen) === placement) {
-            return {
-              fen: list[i].fen,
-              prevFen: i > 0 ? list[i - 1].fen : null,
-              lastUci: list[i].uci,
-              lastSan: list[i].san,
-              exact: true,
-              source: 'move list'
-            };
-          }
+          if (placementOf(list[i]) === placement) return { fen: list[i], exact: true, hist: list.slice(0, i + 1) };
         }
       }
-    }
-
-    // 2) One legal move from the last position we were sure about.
-    if (!forced && lastExactFen) {
-      if (placementOf(lastExactFen) === placement) {
-        return { fen: lastExactFen, prevFen: pos && pos.prevFen, lastUci: pos && pos.lastUci, lastSan: pos && pos.lastSan, exact: true, source: 'tracked' };
-      }
-      try {
-        const g = new Chess(lastExactFen);
-        for (const m of g.moves({ verbose: true })) {
-          g.move(m);
-          const f = g.fen();
-          g.undo();
-          if (placementOf(f) === placement) {
-            return { fen: f, prevFen: lastExactFen, lastUci: m.from + m.to + (m.promotion || ''), lastSan: m.san, exact: true, source: 'tracked' };
+      // 2) One legal move on from the last exact position (covers a move list that lags behind the board).
+      if (lastExact) {
+        if (placementOf(lastExact) === placement) return { fen: lastExact, exact: true };
+        try {
+          const g = new Chess(lastExact);
+          for (const m of g.moves({ verbose: true })) {
+            g.move(m);
+            const f = g.fen();
+            g.undo();
+            if (placementOf(f) === placement) return { fen: f, exact: true };
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
+      // 3) Starting position
+      if (placement === START) return { fen: new Chess().fen(), exact: true };
     }
-
-    // 3) Starting position
-    if (!forced && placement === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR') {
-      return { fen: new Chess().fen(), prevFen: null, lastUci: null, lastSan: null, exact: true, source: 'start' };
-    }
-
     // 4) Best guess from the board alone
     const fen = guessFen(state);
-    if (!fen) return null;
-    try { new Chess(fen); } catch (_) { return null; } // chess.js rejects impossible positions
-    return { fen, prevFen: null, lastUci: null, lastSan: null, exact: false, source: 'board' };
+    return fen ? { fen, exact: false } : null;
   }
 
-  // ------------------------------------------------------------------ overlay (eval bar) + in-board arrow layer
-  const overlay = document.createElement('div');
-  overlay.id = 'sfa-overlay';
-  overlay.innerHTML = '<div class="sfa-evalbar"><div class="sfa-evalfill"></div><span class="sfa-evaltext"></span></div>';
-  document.documentElement.appendChild(overlay);
-  const evalBar = overlay.querySelector('.sfa-evalbar');
-  const evalFill = overlay.querySelector('.sfa-evalfill');
-  const evalText = overlay.querySelector('.sfa-evaltext');
+  // ---------------------------------------------------------------- SAN helpers
+  function uciToSan(fen, uci) {
+    try {
+      const g = new Chess(fen);
+      const m = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
+      return m ? m.san : uci;
+    } catch (_) { return uci; }
+  }
 
-  // Arrows and grade icons are drawn INSIDE the board element, so they scroll with it and
-  // never float over the site's menus, dialogs or popups.
+  // ---------------------------------------------------------------- in-board layers
+  // Arrows are drawn INSIDE the board element, so they scroll with it and stay under the site's menus.
   const SVGNS = 'http://www.w3.org/2000/svg';
   const boardSvg = document.createElementNS(SVGNS, 'svg');
   boardSvg.setAttribute('class', 'sfa-boardsvg');
@@ -459,14 +317,12 @@
   boardSvg.setAttribute('preserveAspectRatio', 'none');
   boardSvg.innerHTML =
     '<defs><filter id="sfa-shadow" x="-20%" y="-20%" width="140%" height="140%">' +
-    '<feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#000" flood-opacity="0.32"/></filter>' +
-    '<filter id="sfa-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter></defs>' +
-    '<g class="sfa-arrows"></g><g class="sfa-icons"></g>';
+    '<feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#000" flood-opacity="0.4"/></filter>' +
+    '<filter id="sfa-glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="6" result="a"/><feGaussianBlur stdDeviation="16" result="b"/>' +
+    '<feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="a"/></feMerge></filter></defs>' +
+    '<g class="sfa-arrows"></g>';
   const arrowLayer = boardSvg.querySelector('.sfa-arrows');
-  const iconLayer = boardSvg.querySelector('.sfa-icons');
-  let arrowSig = '';
-  let arrowKeys = new Set();
-  let lastIconKey = '';
+
   function ensureBoardSvg() {
     if (!boardEl) return false;
     if (boardSvg.parentNode !== boardEl || boardEl.lastElementChild !== boardSvg) {
@@ -475,639 +331,1332 @@
     return true;
   }
 
-  // Square highlights go INSIDE the board, underneath the pieces, so the piece itself stays crisp.
+  // Square highlights sit INSIDE the board, underneath the pieces; the move-classification badge
+  // (like Chess.com's) sits on the destination square's corner.
   const hintLayer = document.createElement('div');
   hintLayer.className = 'sfa-hints';
+  // hover dots and line-player ghosts sit above the pieces
+  const fxLayer = document.createElement('div');
+  fxLayer.className = 'sfa-fx';
+  let dimSquares = [], dimEls = [];
+  const badgeLayer = document.createElement('div');
+  badgeLayer.className = 'sfa-badges';
   let lastHintKey = '';
-
   function ensureHintLayer() {
     if (!boardEl) return false;
     if (hintLayer.parentNode !== boardEl) {
       try { boardEl.insertBefore(hintLayer, boardEl.firstChild); } catch (_) { return false; }
       lastHintKey = '';
     }
+    if (badgeLayer.parentNode !== boardEl || boardEl.lastElementChild !== badgeLayer) {
+      try { boardEl.appendChild(badgeLayer); } catch (_) { return false; }
+    }
     return true;
   }
-
   function squareBox(sq) {
-    const f = FILES.indexOf(sq[0]);
-    const r = +sq[1] - 1;
+    const f = FILES.indexOf(sq[0]), r = +sq[1] - 1;
     return { left: (flipped ? 7 - f : f) * 12.5, top: (flipped ? r : 7 - r) * 12.5 };
   }
-
-  function renderHints(move, threatMove) {
-    const key = (move || '') + '|' + (threatMove || '') + '|' + flipped;
+  function renderHints(move, cls, onlyFrom) {
+    const key = (move || '') + '|' + flipped + '|' + (cls || '') + '|' + (onlyFrom ? 1 : 0) + settings.arrowTheme + settings.fxGhost + settings.bestColor;
     if (key === lastHintKey && hintLayer.parentNode === boardEl) return;
+    if (!move) { hintLayer.innerHTML = ''; badgeLayer.innerHTML = ''; lastHintKey = key; return; }
     if (!ensureHintLayer()) return;
+    const strip = (k) => k.split('|').filter((_, i) => i !== 2).join('|');
+    const sameMove = strip(lastHintKey) === strip(key);
     lastHintKey = key;
-    let html = '';
-    if (threatMove) {
-      const t = squareBox(threatMove.slice(2, 4));
-      html += `<div class="sfa-sq sfa-sq-threat" style="left:${t.left}%;top:${t.top}%"><i class="sfa-warn"></i></div>`;
+    const c = onlyFrom ? CLASS_COLOR.best : bestColorFor(cls);
+    hintLayer.style.setProperty('--sfa-c', c);
+    const a = squareBox(move.slice(0, 2)), b = squareBox(move.slice(2, 4));
+    if (!sameMove) {
+      const capture = !!pieceElAt(move.slice(2, 4));
+      const img = capture || settings.fxGhost === false ? '' : pieceImage(move.slice(0, 2));
+      const minimal = settings.arrowTheme === 'minimal' || settings.arrowTheme === 'classic';
+      hintLayer.classList.toggle('sfa-hints-flat', minimal);
+      hintLayer.innerHTML = onlyFrom
+        ? `<div class="sfa-sq sfa-sq-from" style="left:${a.left}%;top:${a.top}%"><i class="sfa-glow"></i><i class="sfa-corners"></i></div>`
+        : `<div class="sfa-sq sfa-sq-from" style="left:${a.left}%;top:${a.top}%"><i class="sfa-glow"></i><i class="sfa-corners"></i></div>` +
+        (capture
+          ? `<div class="sfa-sq sfa-sq-to sfa-sq-capture" style="left:${b.left}%;top:${b.top}%"><i class="sfa-ripple"></i><i class="sfa-ripple sfa-r2"></i><i class="sfa-cross"></i></div>`
+          : `<div class="sfa-sq sfa-sq-to" style="left:${b.left}%;top:${b.top}%"><i class="sfa-ripple"></i><i class="sfa-ripple sfa-r2"></i>` +
+            (img ? `<i class="sfa-ghost" style="background-image:${img.replace(/"/g, "'")}"></i>` : '<i class="sfa-dot"></i>') + `</div>`);
     }
-    if (move) {
-      const a = squareBox(move.slice(0, 2));
-      const b = squareBox(move.slice(2, 4));
-      html +=
-        `<div class="sfa-sq sfa-sq-from" style="left:${a.left}%;top:${a.top}%"><i class="sfa-glow"></i><i class="sfa-corners"></i></div>` +
-        `<div class="sfa-sq sfa-sq-to" style="left:${b.left}%;top:${b.top}%"><i class="sfa-ripple"></i><i class="sfa-ripple sfa-r2"></i><i class="sfa-dot"></i></div>`;
-    }
-    hintLayer.innerHTML = html;
+    badgeLayer.innerHTML = cls && !onlyFrom
+      ? `<div class="sfa-badge sfa-badge-${cls}" style="left:${b.left + 12.5}%;top:${b.top}%" title="${CLASS_LABEL[cls]}">${CLASS_ICON[cls]}</div>`
+      : '';
   }
 
-  // ------------------------------------------------------------------ panel
-  const ICON_ENGINE =
-    '<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M3 20h18v2H3zM5 17l4-6 4 3 5-8 2 1.3-6.2 9.7-4-3L6.7 18z"/></svg>';
-  const panel = document.createElement('div');
-  panel.id = 'sfa-panel';
-  panel.innerHTML = `
-    <div class="sfa-head">
-      <span class="sfa-brand">${ICON_ENGINE}<span>Analysis</span></span>
-      <span class="sfa-headscore">…</span>
-      <button class="sfa-btn sfa-collapse" title="Collapse">–</button>
-    </div>
-    <div class="sfa-body">
-      <div class="sfa-meta"></div>
-      <div class="sfa-grade"></div>
-      <div class="sfa-lines"></div>
-      <div class="sfa-threat"></div>
-      <div class="sfa-opening"></div>
-      <div class="sfa-foot"></div>
-    </div>`;
-  document.documentElement.appendChild(panel);
-  const $p = (s) => panel.querySelector(s);
 
-  // hover a line to see its moves as numbered arrows
-  $p('.sfa-lines').addEventListener('mouseover', (e) => {
-    const l = e.target.closest('[data-k]');
-    const k = l ? +l.dataset.k : 0;
-    if (k !== preview) { preview = k; scheduleRender(); }
-  });
-  $p('.sfa-lines').addEventListener('mouseleave', () => { if (preview) { preview = 0; scheduleRender(); } });
-
-  $p('.sfa-collapse').addEventListener('click', () => {
-    panelCollapsed = !panelCollapsed;
-    chrome.storage.local.set({ panelCollapsed });
-    scheduleRender();
-  });
-
-  // dragging
-  (() => {
-    let drag = null;
-    $p('.sfa-head').addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.sfa-btn')) return;
-      const r = panel.getBoundingClientRect();
-      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
-      panel.setPointerCapture(e.pointerId);
-      panel.classList.add('sfa-dragging');
-    });
-    panel.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      panelPos = { x: e.clientX - drag.dx, y: e.clientY - drag.dy };
-      placePanel();
-    });
-    const end = () => {
-      if (!drag) return;
-      drag = null;
-      panel.classList.remove('sfa-dragging');
-      chrome.storage.local.set({ panelPos });
-    };
-    panel.addEventListener('pointerup', end);
-    panel.addEventListener('pointercancel', end);
-    $p('.sfa-head').addEventListener('dblclick', () => {
-      panelPos = null;
-      chrome.storage.local.set({ panelPos: null });
-      placePanel();
-    });
-  })();
-
-  function placePanel() {
-    const w = panel.offsetWidth || 320, h = panel.offsetHeight || 200;
-    let x, y;
-    if (panelPos) {
-      x = panelPos.x; y = panelPos.y;
-    } else if (boardEl) {
-      const r = boardEl.getBoundingClientRect();
-      // Prefer the free space left of the board (Chess.com's move list lives on the right);
-      // otherwise sit to the right; otherwise tuck into the bottom-right corner.
-      if (r.left - w - 44 >= 150) { x = r.left - w - 44; y = r.top; }
-      else if (r.right + 30 + w <= innerWidth - 8) { x = r.right + 30; y = r.top; }
-      else { x = innerWidth - w - 16; y = innerHeight - h - 16; }
-    } else {
-      x = innerWidth - w - 16; y = 80;
+  // Outline + glow on the site's OWN piece elements: the piece to move gets an outline in the move's
+  // colour, and a piece about to be captured gets a red one. Because the class goes on the real piece,
+  // the outline traces that piece set's exact silhouette. Sized from the piece so it scales with the board.
+  const marks = { move: { sq: null, color: '', el: null, cls: 'sfa-piece-glow' }, target: { sq: null, color: '', el: null, cls: 'sfa-piece-target' } };
+  try { CSS.registerProperty({ name: '--sfa-pulse', syntax: '<number>', inherits: false, initialValue: '0' }); } catch (_) {}
+  function pieceElAt(sq) {
+    if (!boardEl || !sq) return null;
+    if (SITE === 'chesscom') {
+      const cls = '.piece.square-' + (FILES.indexOf(sq[0]) + 1) + sq[1];
+      return boardEl.querySelector(cls + ':not(.dragging)') || boardEl.querySelector(cls);
     }
-    x = Math.max(4, Math.min(innerWidth - w - 4, x));
-    y = Math.max(4, Math.min(innerHeight - Math.min(h, 60), y));
-    panel.style.left = x + 'px';
-    panel.style.top = y + 'px';
+    const wrap = boardEl.closest('.cg-wrap');
+    const isFlipped = !!(wrap && wrap.classList.contains('orientation-black'));
+    const size = boardEl.getBoundingClientRect().width / 8;
+    if (!size) return null;
+    const f = FILES.indexOf(sq[0]), r = +sq[1] - 1;
+    const want = isFlipped ? [7 - f, r] : [f, 7 - r];
+    for (const el of boardEl.querySelectorAll('piece')) {
+      if (el.classList.contains('ghost') || el.classList.contains('fading')) continue;
+      const xy = parseTranslate(el);
+      if (xy && Math.round(xy[0] / size) === want[0] && Math.round(xy[1] / size) === want[1]) return el;
+    }
+    return null;
+  }
+  function setPieceGlow(sq, color, targetSq) {
+    marks.move.sq = sq || null; marks.move.color = color || '';
+    marks.target.sq = targetSq || null; marks.target.color = THREAT_COLOR;
+    syncPieceGlow();
+  }
+  // Called every frame too, because the sites re-create and re-class their piece elements.
+  function syncPieceGlow() {
+    for (const m of Object.values(marks)) {
+      let want = settings.enabled && m.sq ? pieceElAt(m.sq) : null;
+      if (want && m === marks.target && want === marks.move.el) want = null;
+      if (m.el && m.el !== want) {
+        m.el.classList.remove(m.cls);
+        m.el.style.removeProperty('--sfa-glow');
+        m.el.style.removeProperty('--sfa-ow');
+      }
+      m.el = want;
+      if (!want) continue;
+      if (!want.classList.contains(m.cls)) want.classList.add(m.cls);
+      if (want.style.getPropertyValue('--sfa-glow') !== m.color) want.style.setProperty('--sfa-glow', m.color);
+      const ow = Math.max(1.4, Math.min(4, want.getBoundingClientRect().width * 0.03)).toFixed(1) + 'px';
+      if (want.style.getPropertyValue('--sfa-ow') !== ow) want.style.setProperty('--sfa-ow', ow);
+    }
+  }
+  const anyMark = () => marks.move.sq || marks.move.el || marks.target.sq || marks.target.el;
+  // the piece's own image, for the "ghost" preview on the target square
+  function pieceImage(sq) {
+    const el = pieceElAt(sq);
+    if (!el) return '';
+    const bg = getComputedStyle(el).backgroundImage;
+    return bg && bg !== 'none' ? bg : '';
   }
 
-  // ------------------------------------------------------------------ geometry + svg
-  function positionOverlay() {
-    const visible = settings.enabled && boardEl && document.contains(boardEl);
-    const r = visible ? boardEl.getBoundingClientRect() : null;
-    if (!r || r.width < 50) {
-      overlay.style.display = 'none';
-      panel.style.display = 'none';
-      hintLayer.style.display = 'none';
-      boardSvg.style.display = 'none';
-      return;
-    }
-    hintLayer.style.display = '';
-    boardSvg.style.display = '';
-    overlay.style.display = 'block';
-    overlay.style.left = r.left + 'px';
-    overlay.style.top = r.top + 'px';
-    overlay.style.width = r.width + 'px';
-    overlay.style.height = r.height + 'px';
-    panel.style.display = settings.panel ? 'block' : 'none';
-    if (settings.panel) placePanel();
-  }
-  (function loop() {
-    positionOverlay();
-    requestAnimationFrame(loop);
-  })();
-
+  // ---------------------------------------------------------------- arrows
   function squareCenter(sq) {
-    const f = FILES.indexOf(sq[0]);
-    const r = +sq[1] - 1;
+    const f = FILES.indexOf(sq[0]), r = +sq[1] - 1;
     return [(flipped ? 7 - f : f) * 100 + 50, (flipped ? r : 7 - r) * 100 + 50];
   }
-
   const P = (pt) => pt[0].toFixed(1) + ',' + pt[1].toFixed(1);
+  const norm = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
 
-  // One solid shape (shaft + head joined), like Chess.com's arrows. Knight moves bend into an L.
+  // Shaft centre line + arrowhead. Knight moves bend into an L with a rounded corner.
   function arrowGeom(move, width) {
     const from = move.slice(0, 2), to = move.slice(2, 4);
     const A = squareCenter(from), B = squareCenter(to);
     const df = Math.abs(FILES.indexOf(from[0]) - FILES.indexOf(to[0]));
     const dr = Math.abs(+from[1] - +to[1]);
     const knight = (df === 1 && dr === 2) || (df === 2 && dr === 1);
-    const headLen = width * 2.15, headHalf = width * 1.5, half = width / 2;
     const pts = knight ? [A, Math.abs(B[0] - A[0]) > Math.abs(B[1] - A[1]) ? [B[0], A[1]] : [A[0], B[1]], B] : [A, B];
     const L = pts[pts.length - 2];
-    const ll = Math.hypot(B[0] - L[0], B[1] - L[1]) || 1;
-    const u = [(B[0] - L[0]) / ll, (B[1] - L[1]) / ll], n = [-u[1], u[0]];
-    const tip = [B[0] - u[0] * 8, B[1] - u[1] * 8];
+    const u = norm(L, B), n = [-u[1], u[0]];
+    const tip = [B[0] - u[0] * 6, B[1] - u[1] * 6];
+    const headLen = width * 2.2, headHalf = width * 1.45, notch = width * 0.42;
     const base = [tip[0] - u[0] * headLen, tip[1] - u[1] * headLen];
-    const F = pts[1], fl = Math.hypot(F[0] - A[0], F[1] - A[1]) || 1;
-    const v = [(F[0] - A[0]) / fl, (F[1] - A[1]) / fl], vn = [-v[1], v[0]];
-    const tail = [A[0] + v[0] * 24, A[1] + v[1] * 24];
-    const head = [[base[0] + n[0] * headHalf, base[1] + n[1] * headHalf], tip, [base[0] - n[0] * headHalf, base[1] - n[1] * headHalf]];
-    let outline;
-    if (!knight) {
-      outline = [[tail[0] + n[0] * half, tail[1] + n[1] * half], [base[0] + n[0] * half, base[1] + n[1] * half], head[0], head[1], head[2],
-        [base[0] - n[0] * half, base[1] - n[1] * half], [tail[0] - n[0] * half, tail[1] - n[1] * half]];
-    } else {
-      const C = pts[1];
-      outline = [[tail[0] + vn[0] * half, tail[1] + vn[1] * half], [C[0] + vn[0] * half + n[0] * half, C[1] + vn[1] * half + n[1] * half],
-        [base[0] + n[0] * half, base[1] + n[1] * half], head[0], head[1], head[2], [base[0] - n[0] * half, base[1] - n[1] * half],
-        [C[0] - vn[0] * half - n[0] * half, C[1] - vn[1] * half - n[1] * half], [tail[0] - vn[0] * half, tail[1] - vn[1] * half]];
+    const neck = [base[0] + u[0] * notch, base[1] + u[1] * notch]; // where the shaft meets the swept-back head
+    const v = norm(A, pts[1]);
+    const tail = [A[0] + v[0] * 22, A[1] + v[1] * 22];
+    // shaft path (stops inside the head so the joint is seamless)
+    let d = `M${P(tail)}`;
+    if (knight) {
+      const C = pts[1], r = 26;
+      const c1 = [C[0] - v[0] * r, C[1] - v[1] * r], c2 = [C[0] + u[0] * r, C[1] + u[1] * r];
+      d += ` L${P(c1)} Q${P(C)} ${P(c2)}`;
     }
-    return { outline, tail, base, head, knight, corner: pts[1], mid: knight ? pts[1] : [(tail[0] + base[0]) / 2, (tail[1] + base[1]) / 2] };
+    d += ` L${P(neck)}`;
+    const head = [
+      [base[0] + n[0] * headHalf, base[1] + n[1] * headHalf],
+      tip,
+      [base[0] - n[0] * headHalf, base[1] - n[1] * headHalf],
+      neck,
+    ];
+    // full centre line for the draw-in mask and the shine
+    const full = d + ` L${P(tip)}`;
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    // inner bevel facet of the head (a smaller copy pulled toward its centre) for a 3D, cut-glass look
+    const cen = [(head[0][0] + head[1][0] + head[2][0]) / 3, (head[0][1] + head[1][1] + head[2][1]) / 3];
+    const bevel = head.slice(0, 3).map((p) => [p[0] + (cen[0] - p[0]) * 0.42, p[1] + (cen[1] - p[1]) * 0.42]);
+    return { shaft: d, full, head: head.map(P).join(' '), bevel: bevel.map(P).join(' '), tail, tip, len, u };
   }
 
-  // ---- shared arrow look: gradient body, dark rim, light inner edge, glow + shine sweep on the best arrow
   const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
   const mixHex = (h, to, t) => { const a = hexRgb(h), b = hexRgb(to); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
   let fxSeq = 0;
-  function arrowPaint(color, from, to, shine) {
-    const id = 'fxg' + (++fxSeq);
-    const light = mixHex(color, '#ffffff', 0.28), dark = mixHex(color, '#000000', 0.12);
-    const sweep = shine
-      ? `<stop offset="0" stop-color="${light}" stop-opacity="0"><animate attributeName="offset" values="-0.3;1.1" dur="2.4s" repeatCount="indefinite"/></stop>` +
-        `<stop offset="0" stop-color="#ffffff" stop-opacity=".55"><animate attributeName="offset" values="-0.15;1.25" dur="2.4s" repeatCount="indefinite"/></stop>` +
-        `<stop offset="0" stop-color="${light}" stop-opacity="0"><animate attributeName="offset" values="0;1.4" dur="2.4s" repeatCount="indefinite"/></stop>`
-      : '';
-    const grad = `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${from[0].toFixed(1)}" y1="${from[1].toFixed(1)}" x2="${to[0].toFixed(1)}" y2="${to[1].toFixed(1)}">` +
-      `<stop offset="0" stop-color="${dark}"/><stop offset="1" stop-color="${light}"/></linearGradient>`;
-    const gradS = shine ? `<linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="${from[0].toFixed(1)}" y1="${from[1].toFixed(1)}" x2="${to[0].toFixed(1)}" y2="${to[1].toFixed(1)}">${sweep}</linearGradient>` : '';
-    return { defs: grad + gradS, fill: `url(#${id})`, shineFill: shine ? `url(#${id}s)` : null, rim: mixHex(color, '#000000', 0.38), edge: mixHex(color, '#ffffff', 0.55) };
-  }
 
-  // a = { uci, color, opacity, width, dashed, num, cls, glow }
-  function arrowSvg(a, keep) {
-    const w = a.width || 16;
+  // a = { uci, color, opacity, width, best, rank, threat }, anim = 'draw' | 'fade' | 'keep'
+  function arrowSvg(a, anim) {
+    const theme = settings.arrowTheme || 'neon';
+    const w = theme === 'minimal' ? Math.round(a.width * 0.6) : a.width;
     const g = arrowGeom(a.uci, w);
-    const cls = 'sfa-arrow' + (a.cls ? ' ' + a.cls : '') + (keep ? ' sfa-keep' : '');
-    const origin = `transform-origin:${g.tail[0].toFixed(1)}px ${g.tail[1].toFixed(1)}px`;
-    const paint = arrowPaint(a.color, g.tail, g.head[1], !!a.glow);
-    let body = `<defs>${paint.defs}</defs>`;
-    if (a.dashed) {
-      const shaft = [g.tail].concat(g.knight ? [g.corner] : []).concat([g.base]).map(P).join(' ');
-      const dash = `stroke-dasharray="${(w * 1.25).toFixed(1)} ${(w * 1.05).toFixed(1)}"`;
-      body +=
-        `<polyline points="${shaft}" fill="none" stroke="${paint.rim}" stroke-width="${w + 3}" stroke-linecap="round" stroke-linejoin="round" ${dash} class="sfa-dash"/>` +
-        `<polyline points="${shaft}" fill="none" stroke="${paint.fill}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${dash} class="sfa-dash"/>` +
-        `<polygon points="${g.head.map(P).join(' ')}" fill="${paint.fill}" stroke="${paint.rim}" stroke-width="2.5" stroke-linejoin="round"/>`;
-    } else {
-      const pts = g.outline.map(P).join(' ');
-      if (a.glow) body += `<polygon class="sfa-aglow" points="${pts}" fill="${a.color}" filter="url(#sfa-glow)"/>`;
-      body +=
-        `<polygon points="${pts}" fill="${paint.fill}" stroke="${paint.rim}" stroke-width="3" stroke-linejoin="round"/>` +
-        `<polygon points="${pts}" fill="none" stroke="${paint.edge}" stroke-opacity=".5" stroke-width="1.2" stroke-linejoin="round"/>`;
-      if (paint.shineFill) body += `<polygon points="${pts}" fill="${paint.shineFill}"/>`;
+    const id = 'sfag' + (++fxSeq);
+    const xy = `x1="${g.tail[0].toFixed(1)}" y1="${g.tail[1].toFixed(1)}" x2="${g.tip[0].toFixed(1)}" y2="${g.tip[1].toFixed(1)}"`;
+    const c = a.color;
+    const deep = mixHex(c, '#000000', 0.22), light = mixHex(c, '#ffffff', 0.28), rim = mixHex(c, '#000000', 0.5);
+    let defs =
+      // colour runs dark at the tail to bright at the tip
+      `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" ${xy}><stop offset="0" stop-color="${deep}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="${light}"/></linearGradient>` +
+      // the arrow grows out of the piece
+      `<mask id="${id}m" maskUnits="userSpaceOnUse" x="-50" y="-50" width="900" height="900"><path class="sfa-drawmask" d="${g.full}" pathLength="1" stroke="#fff" stroke-width="${(w * 3.4).toFixed(1)}" fill="none" stroke-linejoin="round"/></mask>`;
+    let body = '';
+    // Classic (flat, like Chess.com's own arrows) and Minimal (thin, flat) styles
+    if (theme !== 'neon') {
+      const dash = a.threat ? ` stroke-dasharray="${(w * 1.3).toFixed(1)} ${(w * 0.9).toFixed(1)}"` : '';
+      body = `<path d="${g.shaft}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"${dash}/><polygon points="${g.head}" fill="${c}" stroke="${c}" stroke-width="1" stroke-linejoin="round"/>`;
+      let chip = '';
+      if (a.rank > 1) {
+        const cx = g.tail[0].toFixed(1), cy = g.tail[1].toFixed(1);
+        chip = `<g class="sfa-chip"><circle cx="${cx}" cy="${cy}" r="12" fill="${c}"/><text x="${cx}" y="${(g.tail[1] + 5).toFixed(1)}" text-anchor="middle" font-size="14" font-weight="800" fill="#fff" font-family="-apple-system,Segoe UI,sans-serif">${a.rank}</text></g>`;
+      }
+      return `<g class="sfa-arrow sfa-${anim}${a.threat ? ' sfa-threat' : ''}" opacity="${theme === 'minimal' ? 0.75 : 0.8}" style="--sfa-draw:.3s" mask="url(#${id}m)"><defs>${defs}</defs>${body}</g>${chip}`;
     }
-    if (a.num) {
-      const c = g.mid;
-      body +=
-        `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="15" fill="#262522" stroke="${a.color}" stroke-width="3.5"/>` +
-        `<text x="${c[0].toFixed(1)}" y="${(c[1] + 6.2).toFixed(1)}" text-anchor="middle" font-size="18" font-weight="900" fill="#fff" ` +
-        `font-family="-apple-system,'Segoe UI',Roboto,sans-serif">${a.num}</text>`;
+    if (a.threat) {
+      body =
+        `<path d="${g.shaft}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${(w * 1.3).toFixed(1)} ${(w * 0.9).toFixed(1)}"/>` +
+        `<polygon points="${g.head}" fill="${c}" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`;
+      return `<g class="sfa-arrow sfa-threat sfa-${anim}" opacity="${a.opacity}" mask="url(#${id}m)"><defs>${defs}</defs>${body}</g>`;
     }
-    return `<g class="${cls}" opacity="${a.opacity === undefined ? 0.8 : a.opacity}" style="${origin}" filter="url(#sfa-shadow)">${body}</g>`;
-  }
-
-  // Only re-draw when the set of arrows changes; arrows that stay keep still (no re-animation).
-  function setArrows(list) {
-    if (!ensureBoardSvg()) return;
-    const keys = list.map((a) => [a.uci, a.color, a.dashed ? 1 : 0, a.num || '', a.glow ? 1 : 0].join(':'));
-    const sig = keys.join('|') + '#' + list.map((a) => a.opacity + '/' + a.width).join(',') + (flipped ? 'F' : '');
-    if (sig === arrowSig) return;
-    arrowSig = sig;
-    let html = '';
-    list.forEach((a, i) => { html += arrowSvg(a, arrowKeys.has(keys[i])); });
-    arrowKeys = new Set(keys);
-    arrowLayer.innerHTML = html;
-  }
-
-  function setIcon(square, grade) {
-    if (!ensureBoardSvg()) return;
-    const key = square && grade ? square + grade + (flipped ? 'F' : '') : '';
-    if (key === lastIconKey) return;
-    lastIconKey = key;
-    if (!key) { iconLayer.innerHTML = ''; return; }
-    const [cx, cy] = squareCenter(square);
-    const x = Math.min(cx + 36, 778), y = Math.max(cy - 36, 22);
-    const gc = GRADES[grade].color;
-    let burst = `<circle class="sfa-burst" cx="${x}" cy="${y}" r="21" fill="none" stroke="${gc}" stroke-width="4" style="transform-origin:${x}px ${y}px"/>`;
-    if (grade === 'brilliant' || grade === 'great' || grade === 'best') {
-      for (let i = 0; i < 8; i++) {
-        const t = (i / 8) * Math.PI * 2, c = Math.cos(t), s2 = Math.sin(t);
-        burst += `<line class="sfa-ray" x1="${(x + c * 26).toFixed(1)}" y1="${(y + s2 * 26).toFixed(1)}" x2="${(x + c * 36).toFixed(1)}" y2="${(y + s2 * 36).toFixed(1)}" stroke="${gc}" stroke-width="4" stroke-linecap="round" style="transform-origin:${x}px ${y}px"/>`;
+    if (a.best) {
+      // shine that sweeps along the arrow + "energy" flowing toward the target square
+      defs +=
+        `<linearGradient id="${id}s" gradientUnits="userSpaceOnUse" ${xy}>` +
+        `<stop offset="0" stop-color="#fff" stop-opacity="0"><animate attributeName="offset" values="-0.3;1.1" dur="2.4s" repeatCount="indefinite"/></stop>` +
+        `<stop offset="0" stop-color="#fff" stop-opacity=".75"><animate attributeName="offset" values="-0.15;1.25" dur="2.4s" repeatCount="indefinite"/></stop>` +
+        `<stop offset="0" stop-color="#fff" stop-opacity="0"><animate attributeName="offset" values="0;1.4" dur="2.4s" repeatCount="indefinite"/></stop>` +
+        `</linearGradient>`;
+      body += `<g class="sfa-aglow" filter="url(#sfa-glow)"><path d="${g.shaft}" fill="none" stroke="${c}" stroke-width="${w * 1.5}" stroke-linecap="round" stroke-linejoin="round"/><polygon points="${g.head}" fill="${c}"/></g>`;
+    }
+    // dark rim
+    body +=
+      `<path d="${g.shaft}" fill="none" stroke="${rim}" stroke-opacity=".85" stroke-width="${w + 4.5}" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<polygon points="${g.head}" fill="${rim}" fill-opacity=".85" stroke="${rim}" stroke-opacity=".85" stroke-width="4.5" stroke-linejoin="round"/>`;
+    // body
+    body +=
+      `<path d="${g.shaft}" fill="none" stroke="url(#${id})" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<polygon points="${g.head}" fill="url(#${id})" stroke="url(#${id})" stroke-width="1" stroke-linejoin="round"/>`;
+    // cut-glass facet on the head + a bright edge along its leading side
+    body +=
+      `<polygon points="${g.bevel}" fill="#fff" fill-opacity=".26" stroke="#fff" stroke-opacity=".35" stroke-width="1.2" stroke-linejoin="round"/>` +
+      `<polyline points="${g.head.split(' ').slice(0, 2).join(' ')}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/>`;
+    // tube highlight down the middle of the shaft
+    body += `<path d="${g.shaft}" fill="none" stroke="#fff" stroke-opacity=".32" stroke-width="${(w * 0.26).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" transform="translate(-1.2,-1.2)"/>`;
+    if (a.best) {
+      body +=
+        `<path class="sfa-flow" d="${g.shaft}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="${(w * 0.34).toFixed(1)}" stroke-linecap="round" stroke-dasharray="1 26"/>` +
+        `<path d="${g.shaft}" fill="none" stroke="url(#${id}s)" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` +
+        `<polygon points="${g.head}" fill="url(#${id}s)"/>`;
+    }
+    // best move: an energy comet with a fading tail races along the arrow, over and over
+    let fx = '';
+    if (a.best && settings.fxComet !== false && !a.line) {
+      const cdur = Math.max(1.1, Math.min(1.9, g.len / 380)).toFixed(2);
+      const hi = mixHex(c, '#ffffff', 0.6);
+      for (let i = 4; i >= 0; i--) {
+        const r = (w * (0.5 - i * 0.085)).toFixed(1), op = (1 - i * 0.19).toFixed(2), lag = (i * 0.045).toFixed(3);
+        body +=
+          `<circle r="${r}" fill="${i ? hi : '#fff'}" opacity="0" class="sfa-comet">` +
+          `<animateMotion dur="${cdur}s" begin="${(0.5 + +lag).toFixed(3)}s" repeatCount="indefinite" path="${g.full}" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".45 0 .35 1"/>` +
+          `<animate attributeName="opacity" dur="${cdur}s" begin="${(0.5 + +lag).toFixed(3)}s" repeatCount="indefinite" values="0;${op};${op};0" keyTimes="0;.12;.82;1"/></circle>`;
       }
     }
-    iconLayer.innerHTML = `<g>${burst}</g><g class="sfa-grade-icon" style="transform-origin:${x}px ${y}px">${G.iconInner(grade, x, y, 21)}</g>`;
+    if (a.best && settings.fxSparkles !== false) {
+      const hi = mixHex(c, '#ffffff', 0.6);
+      // impact burst + twinkling sparkles where the arrow lands (outside the draw-in mask)
+      const [tx, ty] = g.tip;
+      const star = (x, y, sz, d) =>
+        `<path class="sfa-spark" style="animation-delay:${d}s" transform="translate(${x.toFixed(1)},${y.toFixed(1)})" d="M0,${-sz} Q0,0 ${sz},0 Q0,0 0,${sz} Q0,0 ${-sz},0 Q0,0 0,${-sz}Z" fill="#fff"/>`;
+      const n = [-g.u[1], g.u[0]];
+      fx = `<g class="sfa-landfx" style="--sfa-c:${c}" pointer-events="none">` +
+        (anim === 'draw' ? `<circle class="sfa-burst" cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${(w * 1.3).toFixed(1)}" fill="none" stroke="${hi}" stroke-width="5" style="animation-delay:calc(var(--sfa-draw) - .05s)"/>` +
+          `<circle class="sfa-burst sfa-burst2" cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${(w * 0.9).toFixed(1)}" fill="${hi}" style="animation-delay:calc(var(--sfa-draw) - .05s)"/>` : '') +
+        star(tx + n[0] * w * 2.6 - g.u[0] * w * 1.2, ty + n[1] * w * 2.6 - g.u[1] * w * 1.2, w * 0.62, 0.6) +
+        star(tx - n[0] * w * 2.3 - g.u[0] * w * 2.2, ty - n[1] * w * 2.3 - g.u[1] * w * 2.2, w * 0.45, 1.3) +
+        star(tx + g.u[0] * w * 1.6 - n[0] * w * 0.8, ty + g.u[1] * w * 1.6 - n[1] * w * 0.8, w * 0.36, 2.0) +
+        `</g>`;
+    }
+    // number chip on the tail of alternative lines (matches the engine-line order)
+    let chip = '';
+    if (a.rank > 1 || a.line) {
+      const cx = g.tail[0].toFixed(1), cy = g.tail[1].toFixed(1);
+      chip = `<g class="sfa-chip${anim === 'keep' ? '' : ' sfa-chip-in'}"><circle cx="${cx}" cy="${cy}" r="13" fill="${rim}"/><circle cx="${cx}" cy="${cy}" r="11" fill="${c}"/>` +
+        `<text x="${cx}" y="${(g.tail[1] + 5).toFixed(1)}" text-anchor="middle" font-size="15" font-weight="800" fill="#fff" font-family="-apple-system,Segoe UI,sans-serif">${a.rank}</text></g>`;
+    }
+    const cls = `sfa-arrow sfa-${anim}` + (a.best ? ' sfa-arrow-best' : '');
+    const dur = Math.max(0.26, Math.min(0.5, g.len / 900)).toFixed(2);
+    return `<g class="${cls}" opacity="${a.opacity}" style="--sfa-draw:${dur}s" filter="url(#sfa-shadow)" mask="url(#${id}m)"><defs>${defs}</defs>${body}</g>` +
+      (fx ? `<g style="--sfa-draw:${dur}s">${fx}</g>` : '') + chip;
   }
 
-  // Numbered arrows for the first moves of a line (while hovering it in the panel)
-  function pvArrows(pv, color) {
-    return (pv || []).slice(0, 4).map((u, i) => ({
-      uci: u, color: i % 2 ? ARROW.reply : color, opacity: i ? 0.78 : 0.9, width: i ? 12 : 16, num: i + 1, dashed: i % 2 === 1
-    })).reverse();
+  // Only redraw when the arrows change. A brand new position draws arrows in; a deeper search
+  // that changes its mind cross-fades; arrows that stay don't move at all.
+  let arrowSig = '', arrowKeys = new Set(), arrowReq = -1;
+  function setArrows(list) {
+    if (!list.length) {
+      if (arrowSig || arrowLayer.firstChild) { arrowLayer.innerHTML = ''; arrowSig = ''; arrowKeys = new Set(); }
+      return;
+    }
+    if (!ensureBoardSvg()) return;
+    const keys = list.map((a) => a.uci + ':' + a.color + ':' + (a.rank || 0) + (a.threat ? 'T' : '') + (a.line ? 'L' + a.opacity : ''));
+    const sig = keys.join('|') + (flipped ? 'F' : '') + settings.arrowTheme + settings.fxComet + settings.fxSparkles;
+    if (sig === arrowSig) return;
+    const fresh = reqId !== arrowReq;
+    arrowReq = reqId;
+    arrowSig = sig;
+    arrowLayer.innerHTML = list.map((a, i) => arrowSvg(a, arrowKeys.has(keys[i]) ? 'keep' : fresh ? 'draw' : 'fade')).join('');
+    arrowKeys = new Set(keys);
   }
 
-  // ------------------------------------------------------------------ move grading (Chess.com labels)
-  function gradeLastMove() {
-    if (!settings.grade || !pos || !pos.prevFen || !pos.lastUci) return null;
-    const before = evalCache.get(fenKey(pos.prevFen));
-    const nowLine = lines[1];
-    if (!before || before.depth < 8 || !nowLine || nowLine.depth < 8) return null;
-    const mover = pos.prevFen.split(' ')[1];
-    const r = G.classify({
-      fenBefore: pos.prevFen,
-      fenAfter: pos.fen,
-      uci: pos.lastUci,
-      mover,
-      before: { cp: before.whiteCp, mate: before.whiteMate, best: before.best, second: before.second || null },
-      after: whiteScore(nowLine, pos.stm),
-      prevGrade: gradeCache.get(fenKey(pos.prevFen)) || null,
-      ply: pos.ply
+  // ---------------------------------------------------------------- Chess.com-style analysis panel
+  // Built from Chess.com's own sidebar markup and design tokens (var(--color-…)), so it follows
+  // whatever theme you pick in Chess.com's settings — dark, light, or any future change — live.
+  const ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M4.2 21.2 2.8 19.8 14.6 8l-1.8-.4L21 3l-4.6 8.2-.4-1.8z"/></svg>';
+  const ICON_DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18.5" cy="12" r="2" fill="currentColor"/></svg>';
+  const ICON_GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.6 2.5l.5 2.3c.6.2 1.2.5 1.7.9l2.2-.8 1.6 2.8-1.8 1.5c.1.6.1 1.3 0 1.9l1.8 1.5-1.6 2.8-2.2-.8c-.5.4-1.1.7-1.7.9l-.5 2.3h-3.2l-.5-2.3c-.6-.2-1.2-.5-1.7-.9l-2.2.8-1.6-2.8 1.8-1.5c-.1-.6-.1-1.3 0-1.9L4.4 7.7 6 4.9l2.2.8c.5-.4 1.1-.7 1.7-.9l.5-2.3h3.2zM12 9a3 3 0 100 6 3 3 0 000-6z" transform="translate(0 1.5)"/></svg>';
+  const ICON_CARET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.5 9.5h11L12 16z"/></svg>';
+  const ICON_BOOK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5c3.2-.8 6-.3 8 1.4v12.6c-2-1.6-4.8-2.1-8-1.3V5.5zm18 0c-3.2-.8-6-.3-8 1.4v12.6c2-1.6 4.8-2.1 8-1.3V5.5z"/></svg>';
+
+  const dock = document.createElement('div');
+  dock.id = 'sfa-dock';
+  dock.innerHTML = `
+    <div class="sfa-hd"><span class="sfa-hd-ic">${ICON}</span><h1 class="sfa-hd-title">Stockfish Arrow</h1></div>
+    <div class="sfa-tabs"><button type="button" class="sfa-tab sfa-on" data-v="analysis">Analysis</button><button type="button" class="sfa-tab" data-v="review">Review</button></div>
+    <div class="sfa-opts">
+      <div class="sfa-opts-left">
+        <div class="sfa-switch"><input type="checkbox" id="sfa-sw" class="sfa-sw-cb"><label for="sfa-sw" class="sfa-sw-label"><span class="sfa-sw-btn"><svg viewBox="0 0 90 90" class="sfa-sw-glyph"><path class="sfa-sw-on" d="M37 64 19 46l6-6 12 12 28-28 6 6z"/><path class="sfa-sw-off" d="M28 22l17 17 17-17 6 6-17 17 17 17-6 6-17-17-17 17-6-6 17-17-17-17z"/></svg></span></label></div>
+        <label for="sfa-sw" class="sfa-opts-name">Analysis</label>
+        <button type="button" class="sfa-iconbtn sfa-menu-btn" aria-label="More options">${ICON_DOTS}</button>
+      </div>
+      <div class="sfa-opts-right"><span class="sfa-opts-depth"></span><button type="button" class="sfa-iconbtn sfa-gear-btn" aria-label="Settings">${ICON_GEAR}</button></div>
+    </div>
+    <div class="sfa-lines"></div>
+    <div class="sfa-fb"></div>
+    <div class="sfa-eco"><span class="sfa-eco-name"></span><span class="sfa-eco-ic">${ICON_BOOK}</span></div>
+    <div class="sfa-trainer" style="display:none"></div>
+    <div class="sfa-pop" hidden>
+      <div class="sfa-pop-row"><span>Number of Lines</span><div class="sfa-seg" data-k="multipv"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
+      <div class="sfa-pop-row"><span>Depth</span><div class="sfa-seg" data-k="depth"><button data-v="12">12</button><button data-v="16">16</button><button data-v="20">20</button><button data-v="24">24</button></div></div>
+      <div class="sfa-pop-row"><label for="sfa-sw2">Explain Best Move</label><div class="sfa-switch"><input type="checkbox" id="sfa-sw2" class="sfa-sw-cb"><label for="sfa-sw2" class="sfa-sw-label"><span class="sfa-sw-btn"></span></label></div></div>
+      <div class="sfa-pop-row"><label for="sfa-sw3">Show Threats</label><div class="sfa-switch"><input type="checkbox" id="sfa-sw3" class="sfa-sw-cb"><label for="sfa-sw3" class="sfa-sw-label"><span class="sfa-sw-btn"></span></label></div></div>
+      <div class="sfa-pop-row"><label for="sfa-sw4">Hint First</label><div class="sfa-switch"><input type="checkbox" id="sfa-sw4" class="sfa-sw-cb"><label for="sfa-sw4" class="sfa-sw-label"><span class="sfa-sw-btn"></span></label></div></div>
+      <div class="sfa-pop-row"><label for="sfa-sw5">Hover Preview</label><div class="sfa-switch"><input type="checkbox" id="sfa-sw5" class="sfa-sw-cb"><label for="sfa-sw5" class="sfa-sw-label"><span class="sfa-sw-btn"></span></label></div></div>
+      <div class="sfa-pop-row"><span>Arrow Style</span><div class="sfa-seg sfa-seg-s" data-k="arrowTheme"><button data-v="neon">Neon</button><button data-v="classic">Classic</button><button data-v="minimal">Minimal</button></div></div>
+      <div class="sfa-pop-acts"><button type="button" class="sfa-btn" data-act="pgn">Export PGN</button><button type="button" class="sfa-btn" data-act="puzzles">Puzzles</button></div>
+    </div>`;
+  document.documentElement.appendChild(dock);
+  const $d = (s) => dock.querySelector(s);
+  const sw = $d('#sfa-sw');
+  sw.addEventListener('change', () => chrome.storage.sync.set({ enabled: sw.checked }));
+
+  // options popover (the "…" and gear buttons), styled like Chess.com's popovers
+  const pop = $d('.sfa-pop');
+  function syncPop() {
+    for (const seg of pop.querySelectorAll('.sfa-seg'))
+      for (const b of seg.children) b.classList.toggle('sfa-on', seg.dataset.k === 'arrowTheme' ? b.dataset.v === settings.arrowTheme : +b.dataset.v === +settings[seg.dataset.k]);
+    $d('#sfa-sw4').checked = settings.hintMode === 'hint';
+    $d('#sfa-sw5').checked = settings.hover !== false;
+    $d('#sfa-sw2').checked = settings.explain !== false;
+    $d('#sfa-sw3').checked = settings.threats !== false;
+  }
+  for (const b of dock.querySelectorAll('.sfa-menu-btn, .sfa-gear-btn'))
+    b.addEventListener('click', (e) => { e.stopPropagation(); syncPop(); pop.hidden = !pop.hidden; });
+  pop.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('.sfa-seg button');
+    if (b) chrome.storage.sync.set({ [b.parentNode.dataset.k]: b.parentNode.dataset.k === 'arrowTheme' ? b.dataset.v : +b.dataset.v });
+    const a = e.target.closest('[data-act]');
+    if (a && a.dataset.act === 'pgn') exportPgn();
+    if (a && a.dataset.act === 'puzzles') chrome.runtime.sendMessage({ type: 'open-puzzles' }).catch(() => {});
+  });
+  $d('#sfa-sw4').addEventListener('change', (e) => chrome.storage.sync.set({ hintMode: e.target.checked ? 'hint' : 'full' }));
+  $d('#sfa-sw5').addEventListener('change', (e) => chrome.storage.sync.set({ hover: e.target.checked }));
+  $d('#sfa-sw2').addEventListener('change', (e) => chrome.storage.sync.set({ explain: e.target.checked }));
+  $d('#sfa-sw3').addEventListener('change', (e) => chrome.storage.sync.set({ threats: e.target.checked }));
+  document.addEventListener('click', (e) => { if (!pop.hidden && !dock.contains(e.target)) pop.hidden = true; }, true);
+
+  // Analysis / Review tabs
+  $d('.sfa-tabs').addEventListener('click', (e) => {
+    const t = e.target.closest('.sfa-tab');
+    if (!t) return;
+    view = t.dataset.v;
+    if (!dock.contains(rvBox)) dock.insertBefore(rvBox, pop);
+    renderReview();
+    renderDock();
+  });
+  // explanation box: "Show move" (hint mode) and the line player controls
+  $d('.sfa-fb').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lp], [data-act]');
+    if (!b) return;
+    if (b.dataset.act === 'reveal') return reveal();
+    const v = b.dataset.lp;
+    if (v === 'first') lpStep(0);
+    else if (v === 'prev') lpStep(lp.k - 1);
+    else if (v === 'next') lpStep(lp.k + 1);
+    else if (v === 'last') lpStep(99);
+    else if (v === 'play') lpToggle();
+  });
+
+  // engine lines: the ▾ button on each line expands it, like Chess.com
+  const expanded = new Set();
+  $d('.sfa-lines').addEventListener('click', (e) => {
+    const b = e.target.closest('.sfa-more');
+    if (!b) return;
+    const k = +b.dataset.k;
+    expanded.has(k) ? expanded.delete(k) : expanded.add(k);
+    lineSig = '';
+    renderDock();
+  });
+
+  // Chess.com-style vertical evaluation bar, beside the board
+  const ebar = document.createElement('div');
+  ebar.id = 'sfa-evalbar';
+  ebar.innerHTML = `<div class="sfa-eb-fill"><div class="sfa-eb-color sfa-eb-black"></div><div class="sfa-eb-color sfa-eb-draw"></div><div class="sfa-eb-color sfa-eb-white"></div></div><span class="sfa-eb-abbr"></span>`;
+  document.documentElement.appendChild(ebar);
+
+  // Tell the popup which Chess.com theme is active, so it can match it too.
+  if (SITE === 'chesscom') {
+    const sendTheme = () => {
+      const h = document.documentElement, b = document.body;
+      const light = h.classList.contains('light-mode') || (!h.classList.contains('dark-mode') && b && b.classList.contains('light-mode'));
+      chrome.storage.local.set({ ccTheme: light ? 'light' : 'dark' });
+    };
+    sendTheme();
+    new MutationObserver(sendTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  // Where the panel sits: wherever you dragged it, otherwise left of the board, otherwise right of
+  // it, otherwise the bottom-right corner.
+  let dockPos = null;
+  chrome.storage.local.get({ dockPos: null }, (l) => { dockPos = l.dockPos; });
+  const nativeEvalBar = () => {
+    const b = document.querySelector('wc-evaluation-bar, .evaluation-bar-bar, .board-layout-evaluation, .eval-gauge');
+    return !!(b && b.getBoundingClientRect().width > 4);
+  };
+
+  function placeDock(r, barGap) {
+    const w = dock.offsetWidth || 340, h = dock.offsetHeight || 220;
+    let x, y;
+    if (dockPos) {
+      x = dockPos.x; y = dockPos.y;
+    } else {
+      const gap = 16 + barGap;
+      y = r.top;
+      if (r.left - w - gap >= 8) x = r.left - w - gap;
+      else if (r.right + 16 + w <= innerWidth - 8) x = r.right + 16;
+      else { x = innerWidth - w - 12; y = innerHeight - h - 12; }
+    }
+    x = Math.max(4, Math.min(innerWidth - w - 4, x));
+    y = Math.max(4, Math.min(innerHeight - Math.min(h, 60), y));
+    dock.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+
+  // Drag the panel by its header; double-click the header to snap it back beside the board.
+  (() => {
+    const hd = $d('.sfa-hd');
+    let drag = null;
+    hd.addEventListener('pointerdown', (e) => {
+      const r = dock.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      hd.setPointerCapture(e.pointerId);
+      dock.classList.add('sfa-dragging');
     });
-    gradeCache.set(fenKey(pos.fen), r.grade);
-    if (gradeCache.size > 3000) gradeCache.delete(gradeCache.keys().next().value);
-    let bestSan = null;
-    if (!G.GOOD.has(r.grade) && before.best && before.best !== pos.lastUci) bestSan = pvToSan(pos.prevFen, [before.best], 1)[0] || before.best;
-    const op = r.grade === 'book' && globalThis.SFA_opening ? globalThis.SFA_opening(pos.fen) : null;
-    return { grade: r.grade, loss: r.loss, bestSan, mover, opening: op };
-  }
-
-  // ------------------------------------------------------------------ render
-  let renderQueued = false;
-  function scheduleRender() {
-    if (renderQueued) return;
-    renderQueued = true;
-    requestAnimationFrame(() => {
-      renderQueued = false;
-      render();
+    hd.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      dockPos = { x: e.clientX - drag.dx, y: e.clientY - drag.dy };
+      positionLayers();
     });
-  }
+    const end = () => {
+      if (!drag) return;
+      drag = null;
+      dock.classList.remove('sfa-dragging');
+      chrome.storage.local.set({ dockPos });
+    };
+    hd.addEventListener('pointerup', end);
+    hd.addEventListener('pointercancel', end);
+    hd.addEventListener('dblclick', () => {
+      dockPos = null;
+      chrome.storage.local.set({ dockPos: null });
+      positionLayers();
+    });
+  })();
 
-  function formatPv(fen, sans) {
+  function positionLayers() {
+    const present = boardEl && document.contains(boardEl);
+    const r = present ? boardEl.getBoundingClientRect() : null;
+    const visible = r && r.width >= 50;
+    const show = visible && settings.enabled;
+    hintLayer.style.display = show ? '' : 'none';
+    badgeLayer.style.display = show ? '' : 'none';
+    fxLayer.style.display = show ? '' : 'none';
+    boardSvg.style.display = show ? '' : 'none';
+
+    const barOn = show && settings.showEval && pos && lines[1] && !nativeEvalBar();
+    ebar.classList.toggle('sfa-on', !!barOn);
+    if (barOn) {
+      ebar.style.transform = `translate(${Math.round(r.left - 30 - 8)}px, ${Math.round(r.top)}px)`;
+      ebar.style.height = Math.round(r.height) + 'px';
+    }
+    const dockOn = visible && settings.showEval;
+    dock.classList.toggle('sfa-on', !!dockOn);
+    if (dockOn) placeDock(r, barOn ? 38 : 0);
+  }
+  (function loop() { positionLayers(); if (anyMark()) syncPieceGlow(); if (dimSquares.length || dimEls.length) syncDim(); requestAnimationFrame(loop); })();
+
+  // White's winning chances (0..100), same curve Lichess uses
+  function winPct(cpWhite, mateWhite) {
+    if (mateWhite !== null && mateWhite !== undefined) return mateWhite > 0 ? 100 : 0;
+    const c = Math.max(-1000, Math.min(1000, cpWhite || 0));
+    return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
+  }
+  function whiteScore(l, stm) {
+    const s = stm === 'w' ? 1 : -1;
+    return { cp: l.cp === null || l.cp === undefined ? null : l.cp * s, mate: l.mate === null || l.mate === undefined ? null : l.mate * s };
+  }
+  // Same formats Chess.com uses: "+0.17" / "-1.24" / "+M3" in the lines, "0.2" / "M3" on the bar.
+  function scoreText(sc) {
+    if (sc.mate !== null) return (sc.mate > 0 ? '+M' : '-M') + Math.abs(sc.mate);
+    const v = (sc.cp || 0) / 100;
+    return (v >= 0 ? '+' : '') + v.toFixed(2);
+  }
+  function scoreAbbr(sc) {
+    if (sc.mate !== null) return 'M' + Math.abs(sc.mate);
+    const a = Math.abs((sc.cp || 0) / 100);
+    return a >= 10 ? a.toFixed(0) : a.toFixed(1);
+  }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const isNeg = (sc) => (sc.mate !== null ? sc.mate < 0 : (sc.cp || 0) < 0);
+
+  // Engine line in Chess.com's markup: "2. Nf3 Nc6 3. Bb5 …"
+  function pvHtml(fen, pv) {
+    let g;
+    try { g = new Chess(fen); } catch (_) { return ''; }
     const parts = fen.split(' ');
-    let moveNo = +parts[5] || 1;
-    let white = parts[1] === 'w';
+    let num = +parts[5] || 1, black = parts[1] === 'b';
     let out = '';
-    sans.forEach((s, i) => {
-      if (white) out += `<span class="sfa-num">${moveNo}.</span>`;
-      else if (i === 0) out += `<span class="sfa-num">${moveNo}...</span>`;
-      out += `<span class="sfa-san${i === 0 ? ' sfa-first' : ''}">${G.figurine(esc(s), white ? 'w' : 'b')}</span> `;
-      if (!white) moveNo++;
-      white = !white;
-    });
+    for (let i = 0; i < pv.length && i < 24; i++) {
+      let mv;
+      try { mv = g.move({ from: pv[i].slice(0, 2), to: pv[i].slice(2, 4), promotion: pv[i][4] }); } catch (_) { mv = null; }
+      if (!mv) break;
+      const pre = !black ? `<span class="sfa-num">${num}.</span> ` : i === 0 ? `<span class="sfa-num">${num}...</span> ` : '';
+      out += `<span class="sfa-node">${pre}<span class="sfa-mv">${esc(mv.san)}</span> </span>`;
+      if (black) num++;
+      black = !black;
+    }
     return out;
   }
 
-  function scoreChip(sc) {
-    const whiteAhead = sc.mate !== null ? sc.mate > 0 : (sc.cp || 0) >= 0;
-    return `<span class="sfa-chip ${whiteAhead ? 'sfa-chip-w' : 'sfa-chip-b'}">${formatScore(sc)}</span>`;
+  function renderEvalBar(sc) {
+    const pct = winPct(sc.cp, sc.mate);
+    ebar.classList.toggle('sfa-flipped', flipped);
+    ebar.querySelector('.sfa-eb-white').style.transform = `translate3d(0, ${(100 - pct).toFixed(2)}%, 0)`;
+    const ab = ebar.querySelector('.sfa-eb-abbr');
+    ab.textContent = scoreAbbr(sc);
+    ab.className = 'sfa-eb-abbr ' + (isNeg(sc) ? 'sfa-eb-light' : 'sfa-eb-dark');
   }
 
-  function gradeCard(graded, san) {
-    const g = GRADES[graded.grade];
-    const sub = graded.bestSan
-      ? `<div class="sfa-gsub">Best was <b class="sfa-bestmv">${G.figurine(esc(graded.bestSan), graded.mover)}</b></div>`
-      : graded.opening ? `<div class="sfa-gsub">${esc(graded.opening.name)}</div>` : '';
-    return (
-      `<div class="sfa-gcard" style="--gc:${g.color}">${G.iconSvg(graded.grade, 30)}` +
-      `<div class="sfa-gtxt"><div class="sfa-gmain"><b>${G.figurine(esc(san || ''), graded.mover)}</b> <span style="color:${g.color}">${g.text}</span></div>${sub}</div></div>`
-    );
+  // ---- why the best move is best
+  let expl = null, explKey = '';
+  function updateExplanation() {
+    const best = lines[1];
+    if (!pos || !best || !best.pv || !best.pv[0] || !Explain) { expl = null; explKey = ''; return; }
+    // wait for a reasonably deep search before explaining, so the text doesn't flicker
+    const ready = best.depth >= Math.min(10, settings.depth) || searchDone;
+    if (!ready) { expl = null; return; }
+    const l2 = lines[2];
+    const key = [pos.fen, best.pv.slice(0, 8).join(''), best.cp, best.mate, l2 && l2.pv && l2.pv[0], l2 && l2.cp, l2 && l2.mate].join('|');
+    if (key === explKey) return;
+    explKey = key;
+    try { expl = Explain.explain(pos.fen, lines, { openings: OPENINGS }); } catch (_) { expl = null; }
   }
 
+  let lineSig = '', fbSig = '', ecoSig = '';
+  function skeleton(n) {
+    let h = '';
+    for (let i = 0; i < n; i++) h += '<div class="sfa-line sfa-thinking"><i class="sfa-sk-score"></i><i class="sfa-sk-line"></i></div>';
+    return h;
+  }
+  function renderDock() {
+    sw.checked = !!settings.enabled;
+    if (!pop.hidden) syncPop();
+    const best = lines[1];
+    const shown = settings.multipv || 1;
+    $d('.sfa-opts-depth').textContent = !settings.enabled ? 'Engine off' : `depth=${best ? best.depth : 0} | ${engineName}`;
+    dock.classList.toggle('sfa-off', !settings.enabled);
+
+    // engine lines
+    const box = $d('.sfa-lines');
+    let html;
+    if (!settings.enabled || !pos) html = '';
+    else if (!best) html = searchDone ? '<div class="sfa-line sfa-line-msg">Game over</div>' : skeleton(shown);
+    else {
+      html = '';
+      for (let k = 1; k <= shown; k++) {
+        const l = lines[k];
+        if (!l || !l.pv || !l.pv[0]) { html += skeleton(1); continue; }
+        const sc = whiteScore(l, pos.stm);
+        html += `<div class="sfa-line${expanded.has(k) ? ' sfa-expanded' : ''}"><span class="sfa-score${isNeg(sc) ? ' sfa-score-neg' : ''}">${scoreText(sc)}</span>${pvHtml(pos.fen, l.pv)}` +
+          `<button type="button" class="sfa-more${expanded.has(k) ? ' sfa-inverted' : ''}" data-k="${k}" aria-label="Show More">${ICON_CARET}</button></div>`;
+      }
+    }
+    if (html !== lineSig) { box.innerHTML = html; lineSig = html; }
+    if (best) renderEvalBar(whiteScore(best, pos.stm));
+
+    // explanation (Chess.com Game Review style)
+    const fb = $d('.sfa-fb');
+    let fbHtml = '';
+    if (settings.enabled && pos && hintHidden() && best) {
+      const p = (() => { try { return new Chess(pos.fen).get(best.pv[0].slice(0, 2)); } catch (_) { return null; } })();
+      const pn = p ? { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }[p.type] : 'piece';
+      fbHtml = `<div class="sfa-fb-head"><span class="sfa-fb-icon">${CLASS_ICON.best}</span><span class="sfa-fb-title" style="color:${CLASS_COLOR.best}">Find the best move</span></div>` +
+        `<p class="sfa-fb-text">Hint: move your ${pn}. It's outlined on the board.</p>` +
+        `<button type="button" class="sfa-btn sfa-btn-primary sfa-btn-sm" data-act="reveal">Show Move</button>`;
+    } else if (settings.enabled && pos && settings.explain !== false) {
+      if (expl) {
+        const sc = whiteScore(lines[1], pos.stm);
+        fbHtml =
+          `<div class="sfa-fb-head"><span class="sfa-fb-icon">${CLASS_ICON[expl.cls]}</span>` +
+          `<span class="sfa-fb-title" style="color:${CLASS_COLOR[expl.cls]}">${esc(expl.title)}</span>` +
+          `<span class="sfa-score sfa-fb-score${isNeg(sc) ? ' sfa-score-neg' : ''}">${scoreText(sc)}</span></div>` +
+          `<p class="sfa-fb-text">${esc(expl.text)}</p>`;
+        const n = lp.k ? lp.pv.length : (lines[1].pv || []).length;
+        if (n > 1) {
+          const mvTxt = lp.k ? `${lp.k} / ${n}` : `Play the line (${Math.min(n, 16)} moves)`;
+          fbHtml += `<div class="sfa-lp">` +
+            `<button type="button" data-lp="first" title="Back to the position" ${lp.k ? '' : 'disabled'}>⏮</button>` +
+            `<button type="button" data-lp="prev" title="Previous move" ${lp.k ? '' : 'disabled'}>◀</button>` +
+            `<button type="button" data-lp="play" class="sfa-lp-play" title="Play the line">${lp.timer ? '❚❚' : '▶'}</button>` +
+            `<button type="button" data-lp="next" title="Next move">▶▏</button>` +
+            `<button type="button" data-lp="last" title="End of line">⏭</button>` +
+            `<span class="sfa-lp-k">${mvTxt}</span></div>`;
+        }
+      } else if (best || !searchDone) {
+        fbHtml = '<div class="sfa-fb-head"><i class="sfa-sk-icon"></i><i class="sfa-sk-title"></i></div><i class="sfa-sk-text"></i><i class="sfa-sk-text sfa-sk-short"></i>';
+      }
+    }
+    if (fbHtml !== fbSig) { fb.innerHTML = fbHtml; fbSig = fbHtml; fb.classList.toggle('sfa-fb-new', !!expl); }
+
+    // opening name bar
+    const eco = settings.enabled && pos && openingName ? openingName : '';
+    const tr = settings.enabled && pos ? trainerHtml() : '';
+    if (eco + tr !== ecoSig) {
+      $d('.sfa-eco-name').textContent = eco || (tr ? 'Opening trainer' : '');
+      $d('.sfa-trainer').innerHTML = tr;
+      ecoSig = eco + tr;
+    }
+    $d('.sfa-eco').style.display = eco || tr ? '' : 'none';
+    $d('.sfa-trainer').style.display = tr ? '' : 'none';
+    if (view === 'review') renderReview();
+  }
+
+  // ================================================================ v6 features
+  // ---------------------------------------------------------------- extra engine jobs
+  // Game review and the hover preview need their own searches. They run one at a time; the live
+  // search pauses while they run and picks up again after (keeping the depth it had reached).
+  let jobSeq = 0, jobActive = null, liveWaiting = false;
+  const jobQueue = [];
+  function runJob(opts) {
+    return new Promise((res) => { jobQueue.push({ opts, res }); pumpJobs(); });
+  }
+  function pumpJobs() {
+    if (jobActive) return;
+    if (!jobQueue.length) { if (liveWaiting) resumeLive(); return; }
+    const { opts, res } = jobQueue.shift();
+    const id = ++jobSeq;
+    if (pos && !searchDone) liveWaiting = true;
+    jobActive = { id, lines: {}, res, timer: setTimeout(() => finishJob(id, null), opts.timeout || 25000) };
+    chrome.runtime
+      .sendMessage({ type: 'analyze', reqId: -1, job: id, fen: opts.fen, depth: opts.depth, multipv: opts.multipv || 1, searchmoves: opts.searchmoves || null })
+      .catch(() => finishJob(id, null));
+  }
+  function finishJob(id, best) {
+    if (!jobActive || jobActive.id !== id) return;
+    clearTimeout(jobActive.timer);
+    const j = jobActive;
+    jobActive = null;
+    j.res({ lines: j.lines, best });
+    pumpJobs();
+  }
+  function onJobMessage(msg) {
+    if (!jobActive || msg.job !== jobActive.id) return;
+    if (msg.type === 'engine-info') jobActive.lines[msg.multipv] = { depth: msg.depth, cp: msg.cp, mate: msg.mate, pv: msg.pv };
+    else if (msg.type === 'engine-best') finishJob(msg.job, msg.best);
+  }
+  const engineBusy = () => !!(jobActive || jobQueue.length);
+  function resumeLive() {
+    liveWaiting = false;
+    if (!pos || searchDone || !settings.enabled) return;
+    chrome.runtime
+      .sendMessage({ type: 'analyze', reqId, fen: pos.fen, depth: settings.depth, multipv: Math.max(2, settings.multipv || 1) })
+      .catch(() => {});
+  }
+
+  // ---------------------------------------------------------------- helpers
+  const RC = { brilliant: '#26c2a3', great: '#749bbf', best: '#81b64c', excellent: '#96bc4b', good: '#96af8b', book: '#a88865', inaccuracy: '#f7c631', mistake: '#ffa459', miss: '#ff7769', blunder: '#fa412d' };
+  const RL = { brilliant: 'Brilliant', great: 'Great', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder' };
+  const RORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+  const glyph = (c, inner) => `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="${c}"/>${inner}</svg>`;
+  const RICON = {
+    ...CLASS_ICON,
+    excellent: glyph(RC.excellent, '<path fill="#fff" d="M7 11h2.6v7H7zM10.6 18v-7.2l3-4.6c.4-.6 1.5-.4 1.6.4l-.6 3.7h3.4c.9 0 1.5.9 1.2 1.7l-1.9 5c-.2.6-.8 1-1.4 1z"/>'),
+    good: glyph(RC.good, '<path fill="#fff" d="M10.2 16.6 6.4 12.8l1.6-1.6 2.2 2.2 5.8-5.8 1.6 1.6z"/>'),
+    inaccuracy: glyph(RC.inaccuracy, ICON_TXT('?!', 12)),
+    mistake: glyph(RC.mistake, ICON_TXT('?', 12)),
+    miss: glyph(RC.miss, '<path fill="#fff" d="M8.2 6.8 12 10.6l3.8-3.8 1.4 1.4-3.8 3.8 3.8 3.8-1.4 1.4-3.8-3.8-3.8 3.8-1.4-1.4 3.8-3.8-3.8-3.8z"/>'),
+    blunder: glyph(RC.blunder, ICON_TXT('??', 12)),
+  };
+  const stmOf = (fen) => fen.split(' ')[1];
+  const bookKey = (fen) => fen.split(' ').slice(0, 3).join(' ');
+  // winning chances (0..100) for the side to move, from an engine line
+  function stmWin(l) {
+    if (!l) return 50;
+    if (l.mate !== null && l.mate !== undefined) return l.mate > 0 ? 100 : 0;
+    return winPct(l.cp, null);
+  }
+  function bestColorFor(cls) {
+    if (settings.bestColor) return settings.bestColor;
+    return CLASS_COLOR[cls === 'book' ? 'best' : cls || 'best'];
+  }
+  // the image of a piece of this colour and type, borrowed from the board (so it matches your piece set)
+  const imgCache = {};
+  function pieceImageFor(color, type) {
+    if (!boardEl) return '';
+    let el = null;
+    if (SITE === 'chesscom') el = boardEl.querySelector('.piece.' + color + type);
+    else el = boardEl.querySelector(`piece.${color === 'w' ? 'white' : 'black'}.${{ p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }[type]}`);
+    const bg = el ? getComputedStyle(el).backgroundImage : '';
+    if (bg && bg !== 'none') return (imgCache[color + type] = bg);
+    if (imgCache[color + type]) return imgCache[color + type];
+    return SITE === 'chesscom'
+      ? `url("https://images.chesscomfiles.com/chess-themes/pieces/neo/150/${color}${type}.png")`
+      : `url("https://lichess1.org/assets/piece/cburnett/${color}${type.toUpperCase()}.svg")`;
+  }
+  function squareAt(x, y) {
+    if (!boardEl) return null;
+    const r = boardEl.getBoundingClientRect();
+    if (x < r.left || y < r.top || x >= r.right || y >= r.bottom) return null;
+    let f = Math.floor(((x - r.left) / r.width) * 8), rk = 7 - Math.floor(((y - r.top) / r.height) * 8);
+    if (flipped) { f = 7 - f; rk = 7 - rk; }
+    return FILES[f] + (rk + 1);
+  }
+  // moves of the game on the page, with every position (needs the site's move list)
+  function gameData() {
+    const sans = readMoveList();
+    const g = new Chess();
+    const fens = [g.fen()], moves = [];
+    for (const san of sans) {
+      let m = null;
+      try { m = g.move(san, { strict: false }); } catch (_) { m = null; }
+      if (!m) break;
+      moves.push({ san: m.san, uci: m.from + m.to + (m.promotion || ''), color: m.color });
+      fens.push(g.fen());
+    }
+    return { fens, moves };
+  }
+
+  // ---------------------------------------------------------------- an extra layer above the pieces
+  function ensureFxLayer() {
+    if (!boardEl) return false;
+    if (fxLayer.parentNode !== boardEl || boardEl.lastElementChild !== fxLayer) {
+      try { boardEl.appendChild(fxLayer); } catch (_) { return false; }
+    }
+    return true;
+  }
+  // dimmed site pieces (the line player fades the pieces that have moved away)
+  function syncDim() {
+    const want = settings.enabled ? dimSquares.map(pieceElAt).filter(Boolean) : [];
+    for (const el of dimEls) if (!want.includes(el)) el.classList.remove('sfa-piece-dim');
+    for (const el of want) if (!el.classList.contains('sfa-piece-dim')) el.classList.add('sfa-piece-dim');
+    dimEls = want;
+  }
+
+  // ---------------------------------------------------------------- sounds
+  let actx = null;
+  function chime(kind) {
+    if (!settings.sounds) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      const notes = { brilliant: [784, 988, 1175, 1568], great: [659, 988], done: [523, 659, 784], solve: [880, 1319] }[kind] || [880];
+      const t0 = actx.currentTime + 0.01;
+      notes.forEach((f, i) => {
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = 'sine';
+        o.frequency.value = f;
+        const t = t0 + i * 0.085;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.09, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.55);
+        o.connect(g).connect(actx.destination);
+        o.start(t);
+        o.stop(t + 0.6);
+      });
+    } catch (_) {}
+  }
+  let chimeKey = '';
+
+  // ---------------------------------------------------------------- hint levels
+  let revealed = false; // in "hint first" mode the move only shows after you ask for it
+  const hintHidden = () => settings.hintMode === 'hint' && !revealed;
+  function reveal() { revealed = true; render(); }
+
+  // ---------------------------------------------------------------- line player
+  // Steps through the engine's best line on the board: arrows for each move, ghosts of the moved
+  // pieces where they land, and the pieces that left their squares faded out.
+  const lp = { fen: '', pv: [], k: 0, timer: 0 };
+  function lpReset() { clearInterval(lp.timer); lp.timer = 0; lp.k = 0; lp.fen = ''; lp.pv = []; dimSquares = []; }
+  function lpStep(to) {
+    if (!pos) return;
+    if (!lp.k || lp.fen !== pos.fen) {
+      const l = lines[1];
+      if (!l || !l.pv || !l.pv.length) return;
+      lp.fen = pos.fen;
+      lp.pv = l.pv.slice(0, 16);
+    }
+    lp.k = Math.max(0, Math.min(lp.pv.length, to));
+    if (!lp.k) lpReset();
+    render();
+  }
+  function lpToggle() {
+    if (lp.timer) { clearInterval(lp.timer); lp.timer = 0; renderDock(); return; }
+    if (!lp.k || lp.k >= lp.pv.length) lpStep(1); else lpStep(lp.k + 1);
+    lp.timer = setInterval(() => {
+      if (!lp.pv.length || lp.k >= lp.pv.length) { clearInterval(lp.timer); lp.timer = 0; renderDock(); return; }
+      lpStep(lp.k + 1);
+    }, 1000);
+    renderDock();
+  }
+  function lpRender() {
+    let g;
+    try { g = new Chess(lp.fen); } catch (_) { return; }
+    const start = g.board();
+    const list = [];
+    const stm = stmOf(lp.fen);
+    for (let i = 0; i < lp.k; i++) {
+      let m;
+      try { m = g.move({ from: lp.pv[i].slice(0, 2), to: lp.pv[i].slice(2, 4), promotion: lp.pv[i][4] }); } catch (_) { m = null; }
+      if (!m) break;
+      const last = i === lp.k - 1;
+      list.push({ uci: lp.pv[i], color: m.color === stm ? bestColorFor(null) : '#e8a33d', opacity: last ? 0.95 : 0.5, width: last ? 15 : 11, best: last, rank: i + 1, line: true });
+    }
+    setArrows(list);
+    // ghosts where the board differs from the real position
+    const now = g.board();
+    const ghosts = [];
+    dimSquares = [];
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+      const a = start[r][f], b = now[r][f];
+      const same = a && b && a.type === b.type && a.color === b.color;
+      if (same) continue;
+      const sq = FILES[f] + (8 - r);
+      if (a) dimSquares.push(sq);
+      if (b) ghosts.push({ sq, img: pieceImageFor(b.color, b.type) });
+    }
+    if (ensureFxLayer())
+      fxLayer.innerHTML = ghosts.map((x) => { const p = squareBox(x.sq); return `<i class="sfa-lp-ghost" style="left:${p.left}%;top:${p.top}%;background-image:${x.img.replace(/"/g, "'")}"></i>`; }).join('');
+    syncDim();
+  }
+
+  // ---------------------------------------------------------------- hover preview
+  // Hover over one of your pieces: every square it can go to gets a dot rated by Stockfish.
+  const hov = { sq: null, timer: 0, cache: new Map(), down: false };
+  function hoverClear() {
+    clearTimeout(hov.timer);
+    if (hov.sq) { hov.sq = null; if (!lp.k) fxLayer.innerHTML = ''; }
+  }
+  document.addEventListener('pointerdown', () => { hov.down = true; hoverClear(); }, true);
+  document.addEventListener('pointerup', () => { hov.down = false; }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (!settings.hover || !settings.enabled || !pos || hov.down || lp.k || hintHidden() || (review && review.running)) return;
+    const sq = squareAt(e.clientX, e.clientY);
+    if (sq === hov.sq) return;
+    let ok = false;
+    if (sq) { try { const p = new Chess(pos.fen).get(sq); ok = !!(p && p.color === pos.stm); } catch (_) {} }
+    if (!ok) { hoverClear(); return; }
+    hoverClear();
+    hov.sq = sq;
+    const fen = pos.fen;
+    hov.timer = setTimeout(() => hoverRun(fen, sq), 160);
+  }, { passive: true });
+  async function hoverRun(fen, sq) {
+    const key = fen + sq;
+    let res = hov.cache.get(key);
+    if (!res) {
+      let moves = [];
+      try { moves = new Chess(fen).moves({ square: sq, verbose: true }); } catch (_) {}
+      if (!moves.length) return;
+      const ucis = [...new Set(moves.map((m) => m.from + m.to + (m.promotion ? 'q' : '')))];
+      hoverDraw(fen, sq, null, ucis);
+      const r = await runJob({ fen, depth: 10, multipv: ucis.length, searchmoves: ucis, timeout: 8000 });
+      res = Object.values(r.lines).filter((l) => l.pv && l.pv[0]);
+      if (res.length) hov.cache.set(key, res);
+      if (hov.cache.size > 64) hov.cache.delete(hov.cache.keys().next().value);
+    }
+    if (hov.sq === sq && pos && pos.fen === fen) hoverDraw(fen, sq, res);
+  }
+  function hoverDraw(fen, sq, res, pendingUcis) {
+    if (!ensureFxLayer()) return;
+    let html = '';
+    const stmW = stmOf(fen) === 'w' ? 1 : -1;
+    let g = null;
+    try { g = new Chess(fen); } catch (_) {}
+    if (!res) {
+      for (const u of pendingUcis) { const b = squareBox(u.slice(2, 4)); html += `<i class="sfa-hv sfa-hv-wait" style="left:${b.left}%;top:${b.top}%"><b></b></i>`; }
+    } else {
+      const top = Math.max(...res.map(stmWin), stmWin(lines[1]));
+      const sorted = [...res].sort((a, b) => stmWin(b) - stmWin(a));
+      for (const l of sorted) {
+        const to = l.pv[0].slice(2, 4), b = squareBox(to);
+        const loss = top - stmWin(l);
+        const cls = l === sorted[0] && loss < 1 ? 'best' : loss < 2 ? 'excellent' : loss < 5 ? 'good' : loss < 10 ? 'inaccuracy' : loss < 20 ? 'mistake' : 'blunder';
+        const sc = { cp: l.cp === null || l.cp === undefined ? null : l.cp * stmW, mate: l.mate === null || l.mate === undefined ? null : l.mate * stmW };
+        const cap = g && g.get(to);
+        html += `<i class="sfa-hv${cap ? ' sfa-hv-cap' : ''}" style="left:${b.left}%;top:${b.top}%;--hv:${RC[cls]}"><b></b><em>${esc(scoreText(sc))}</em>${cls === 'best' ? `<s>${RICON.best}</s>` : ''}</i>`;
+      }
+    }
+    fxLayer.innerHTML = html;
+  }
+
+  // ---------------------------------------------------------------- opening trainer
+  function bookMoves(fen) {
+    const out = [];
+    try {
+      const g = new Chess(fen);
+      for (const m of g.moves({ verbose: true })) {
+        g.move(m);
+        const hit = OPENINGS[bookKey(g.fen())];
+        g.undo();
+        if (hit) out.push({ san: m.san, name: hit[1] });
+      }
+    } catch (_) {}
+    return out;
+  }
+  let trainerCache = { fen: '', html: '' };
+  function trainerHtml() {
+    if (!settings.trainer || !pos) return '';
+    if (trainerCache.fen === pos.fen + (pos.hist ? pos.hist.length : '')) return trainerCache.html;
+    let html = '';
+    const full = +(pos.fen.split(' ')[5] || 1);
+    const here = bookMoves(pos.fen);
+    if (here.length && full <= 25) {
+      html = `<div class="sfa-tr"><span class="sfa-tr-k">Book moves</span>${here.slice(0, 6).map((b) => `<span class="sfa-tr-mv" title="${esc(b.name)}">${esc(b.san)}</span>`).join('')}</div>`;
+    } else if (pos.hist && pos.hist.length > 1 && full <= 25) {
+      let j = -1;
+      for (let i = pos.hist.length - 1; i >= 0; i--) if (OPENINGS[bookKey(pos.hist[i])] || i === 0) { j = i; break; }
+      if (j >= 0 && j < pos.hist.length - 1) {
+        const gd = gameData();
+        const mv = gd.moves[j];
+        const alts = bookMoves(pos.hist[j]).filter((b) => !mv || b.san !== mv.san);
+        if (mv) {
+          const n = Math.floor(j / 2) + 1, dots = j % 2 ? '...' : '.';
+          html = `<div class="sfa-tr sfa-tr-out"><span class="sfa-tr-k">Out of book after ${n}${dots} ${esc(mv.san)}</span>` +
+            (alts.length ? `<span class="sfa-tr-sub">Theory here:</span>${alts.slice(0, 4).map((b) => `<span class="sfa-tr-mv" title="${esc(b.name)}">${esc(b.san)}</span>`).join('')}` : '') + `</div>`;
+        }
+      }
+    }
+    trainerCache = { fen: pos.fen + (pos.hist ? pos.hist.length : ''), html };
+    return html;
+  }
+
+  // ---------------------------------------------------------------- game review
+  let review = null;
+  let view = 'analysis';
+  async function startReview() {
+    const { fens, moves } = gameData();
+    if (!moves.length) { review = { error: 'No moves found. Open a game with a move list (a live game, the analysis board, or a finished game) and try again.' }; renderReview(); return; }
+    const myReview = (review = { key: moves.map((m) => m.uci).join(' '), fens, moves, evals: [], results: [], running: true, progress: 0, sel: -1, side: flipped ? 'b' : 'w' });
+    renderReview();
+    for (let i = 0; i < fens.length; i++) {
+      if (review !== myReview) return; // cancelled
+      let ev;
+      let g = null;
+      try { g = new Chess(fens[i]); } catch (_) {}
+      if (g && g.isGameOver()) ev = { over: true, mated: g.isCheckmate() };
+      else {
+        const r = await runJob({ fen: fens[i], depth: settings.reviewDepth || 12, multipv: 2, timeout: 30000 });
+        ev = { lines: r.lines, best: (r.lines[1] && r.lines[1].pv[0]) || r.best };
+      }
+      myReview.evals[i] = ev;
+      myReview.progress = (i + 1) / fens.length;
+      renderReview();
+    }
+    computeReview(myReview);
+    myReview.running = false;
+    savePuzzles(myReview);
+    chime('done');
+    renderReview();
+  }
+  // winning chances for White after position i
+  function whiteWinAt(rv, i) {
+    const ev = rv.evals[i];
+    if (!ev) return 50;
+    const w = stmOf(rv.fens[i]) === 'w';
+    if (ev.over) return ev.mated ? (w ? 0 : 100) : 50;
+    const p = stmWin(ev.lines[1]);
+    return w ? p : 100 - p;
+  }
+  function computeReview(rv) {
+    const res = [];
+    for (let i = 0; i < rv.moves.length; i++) {
+      const mv = rv.moves[i], before = rv.evals[i];
+      const wb = whiteWinAt(rv, i), wa = whiteWinAt(rv, i + 1);
+      const s = mv.color === 'w' ? 1 : -1;
+      const pb = mv.color === 'w' ? wb : 100 - wb, pa = mv.color === 'w' ? wa : 100 - wa;
+      const loss = Math.max(0, pb - pa);
+      const acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+      const best = before && before.lines && before.lines[1] && before.lines[1].pv[0];
+      const full = +rv.fens[i].split(' ')[5];
+      let cls;
+      if (OPENINGS[bookKey(rv.fens[i + 1])] && full <= 16) cls = 'book';
+      else if (best && (mv.uci === best || mv.uci.slice(0, 4) === best.slice(0, 4))) {
+        cls = 'best';
+        try { const e = Explain.explain(rv.fens[i], before.lines, { openings: OPENINGS }); if (e && (e.cls === 'brilliant' || e.cls === 'great')) cls = e.cls; } catch (_) {}
+      } else if (loss < 2) cls = 'excellent';
+      else if (loss < 5) cls = 'good';
+      else {
+        cls = loss < 10 ? 'inaccuracy' : loss < 20 ? 'mistake' : 'blunder';
+        const prev = res[i - 1];
+        if (prev && (prev.cls === 'mistake' || prev.cls === 'blunder') && loss >= 10 && pa >= 35) cls = 'miss';
+      }
+      void s;
+      res.push({ cls, loss, acc, best, bestSan: best ? uciToSan(rv.fens[i], best) : '', wa });
+    }
+    rv.results = res;
+    const accOf = (c) => {
+      const a = res.filter((r, i) => rv.moves[i].color === c).map((r) => Math.max(r.acc, 1));
+      if (!a.length) return null;
+      const mean = a.reduce((x, y) => x + y, 0) / a.length;
+      const harm = a.length / a.reduce((x, y) => x + 1 / y, 0);
+      return (mean + harm) / 2;
+    };
+    rv.acc = { w: accOf('w'), b: accOf('b') };
+    rv.counts = { w: {}, b: {} };
+    res.forEach((r, i) => { const c = rv.moves[i].color; rv.counts[c][r.cls] = (rv.counts[c][r.cls] || 0) + 1; });
+  }
+
+  // ---------------------------------------------------------------- puzzles from your mistakes
+  function savePuzzles(rv) {
+    if (!rv.results) return;
+    const add = [];
+    rv.results.forEach((r, i) => {
+      if (rv.moves[i].color !== rv.side || !['mistake', 'blunder', 'miss'].includes(r.cls) || !r.best) return;
+      const l = rv.evals[i].lines[1];
+      add.push({ id: (rv.fens[i] + r.best).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36), fen: rv.fens[i], pv: (l.pv || [r.best]).slice(0, 6), bestSan: r.bestSan, played: rv.moves[i].san, cls: r.cls, moveNo: Math.floor(i / 2) + 1, date: Date.now(), site: SITE, url: location.href, solved: 0, tries: 0 });
+    });
+    rv.puzzles = add.length;
+    if (!add.length) return;
+    chrome.storage.local.get({ sfaPuzzles: [] }, (l) => {
+      const have = new Set(l.sfaPuzzles.map((p) => p.id));
+      const list = [...add.filter((p) => !have.has(p.id)), ...l.sfaPuzzles].slice(0, 300);
+      chrome.storage.local.set({ sfaPuzzles: list });
+    });
+  }
+
+  // ---------------------------------------------------------------- PGN export
+  function exportPgn() {
+    const rv = review && review.results && review.results.length ? review : null;
+    const gd = rv || gameData();
+    if (!gd.moves || !gd.moves.length) return;
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    let result = '*';
+    try {
+      const g = new Chess(gd.fens[gd.fens.length - 1]);
+      if (g.isCheckmate()) result = stmOf(g.fen()) === 'w' ? '0-1' : '1-0';
+      else if (g.isGameOver()) result = '1/2-1/2';
+    } catch (_) {}
+    const head = [
+      ['Event', 'Stockfish Arrow analysis'], ['Site', location.href], ['Date', `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`],
+      ['White', '?'], ['Black', '?'], ['Result', result], ['Annotator', engineName + ' (Stockfish Arrow)'],
+    ];
+    if (rv && rv.acc) head.push(['WhiteAccuracy', rv.acc.w ? rv.acc.w.toFixed(1) : '?'], ['BlackAccuracy', rv.acc.b ? rv.acc.b.toFixed(1) : '?']);
+    let body = '';
+    gd.moves.forEach((m, i) => {
+      if (m.color === 'w') body += `${Math.floor(i / 2) + 1}. `;
+      else if (i === 0 || (rv && body.endsWith('} '))) body += `${Math.floor(i / 2) + 1}... `;
+      body += m.san + ' ';
+      if (rv) {
+        const r = rv.results[i], ev = rv.evals[i + 1];
+        let evs = '';
+        if (ev && ev.over) evs = ev.mated ? (m.color === 'w' ? '#1' : '#-1') : '0.00';
+        else if (ev && ev.lines[1]) { const sc = whiteScore(ev.lines[1], stmOf(rv.fens[i + 1])); evs = sc.mate !== null ? '#' + sc.mate : ((sc.cp || 0) / 100).toFixed(2); }
+        let txt = `${RL[r.cls]}.`;
+        if (['inaccuracy', 'mistake', 'miss', 'blunder'].includes(r.cls) && r.bestSan) txt += ` ${r.bestSan} was best.`;
+        body += `{ [%eval ${evs}] ${txt} } `;
+      }
+    });
+    const pgn = head.map(([k, v]) => `[${k} "${String(v).replace(/"/g, "'")}"]`).join('\n') + '\n\n' + (body + result).replace(/(.{1,79})(\s|$)/g, '$1\n').trim() + '\n';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([pgn], { type: 'application/x-chess-pgn' }));
+    a.download = `stockfish-arrow-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.pgn`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  // ---------------------------------------------------------------- review panel
+  const rvBox = document.createElement('div');
+  rvBox.className = 'sfa-rv';
+  function graphSvg(rv) {
+    const n = rv.fens.length, W = 300, H = 72;
+    const xs = (i) => (n > 1 ? (i / (n - 1)) * W : 0);
+    const ys = (p) => H - (p / 100) * H;
+    let d = `M0,${H}`;
+    for (let i = 0; i < n; i++) d += ` L${xs(i).toFixed(1)},${ys(whiteWinAt(rv, i)).toFixed(1)}`;
+    d += ` L${W},${H} Z`;
+    let dots = '';
+    rv.results.forEach((r, i) => {
+      if (!['brilliant', 'great', 'mistake', 'miss', 'blunder', 'inaccuracy'].includes(r.cls)) return;
+      dots += `<circle cx="${xs(i + 1).toFixed(1)}" cy="${ys(whiteWinAt(rv, i + 1)).toFixed(1)}" r="3.2" fill="${RC[r.cls]}" stroke="#000" stroke-opacity=".35"/>`;
+    });
+    const sel = rv.sel >= 0 ? `<line x1="${xs(rv.sel + 1)}" x2="${xs(rv.sel + 1)}" y1="0" y2="${H}" class="sfa-gr-sel"/>` : '';
+    return `<svg class="sfa-graph" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><rect width="${W}" height="${H}" class="sfa-gr-bg"/><path d="${d}" class="sfa-gr-w"/><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="sfa-gr-mid"/>${sel}${dots}</svg>`;
+  }
+  let rvSig = '';
+  function renderReview() {
+    dock.classList.toggle('sfa-view-review', view === 'review');
+    for (const t of dock.querySelectorAll('.sfa-tab')) t.classList.toggle('sfa-on', t.dataset.v === view);
+    if (view !== 'review') return;
+    const rv = review;
+    let h = '';
+    if (!rv || rv.error) {
+      h = `<div class="sfa-rv-intro"><div class="sfa-rv-ic">${RICON.best}</div><h2>Game Review</h2>` +
+        `<p>Stockfish checks every move of this game: accuracy for both players, best moves, mistakes and blunders, with a graph of who was winning.</p>` +
+        (rv && rv.error ? `<p class="sfa-rv-err">${esc(rv.error)}</p>` : '') +
+        `<button type="button" class="sfa-btn sfa-btn-primary" data-act="start">Start Review</button></div>`;
+    } else if (rv.running) {
+      const n = rv.fens.length, done = Math.round(rv.progress * n);
+      h = `<div class="sfa-rv-intro"><h2>Reviewing…</h2><p>Move ${Math.min(n, done + 1)} of ${n}</p><div class="sfa-prog"><i style="width:${(rv.progress * 100).toFixed(1)}%"></i></div>` +
+        `<button type="button" class="sfa-btn" data-act="cancel">Cancel</button></div>`;
+    } else {
+      const acc = (a) => (a === null || a === undefined ? '–' : a.toFixed(1));
+      h += graphSvg(rv);
+      h += `<div class="sfa-rv-acc"><span class="sfa-rv-lab">Accuracy</span><b class="sfa-acc sfa-acc-w">${acc(rv.acc.w)}</b><b class="sfa-acc sfa-acc-b">${acc(rv.acc.b)}</b></div>`;
+      h += '<div class="sfa-rv-table">';
+      for (const c of RORDER) {
+        h += `<div class="sfa-rv-row"><span class="sfa-rv-name" style="color:${RC[c]}">${RL[c]}</span><span class="sfa-rv-n" style="color:${RC[c]}">${rv.counts.w[c] || 0}</span><span class="sfa-rv-ic2">${RICON[c]}</span><span class="sfa-rv-n" style="color:${RC[c]}">${rv.counts.b[c] || 0}</span></div>`;
+      }
+      h += '</div>';
+      if (rv.sel >= 0) {
+        const r = rv.results[rv.sel], m = rv.moves[rv.sel];
+        const no = Math.floor(rv.sel / 2) + 1 + (m.color === 'w' ? '.' : '...');
+        const verb = { brilliant: 'is brilliant', great: 'is a great move', best: 'is best', excellent: 'is excellent', good: 'is good', book: 'is a book move', inaccuracy: 'is an inaccuracy', mistake: 'is a mistake', miss: 'is a miss', blunder: 'is a blunder' }[r.cls];
+        h += `<div class="sfa-rv-sel"><span class="sfa-fb-icon">${RICON[r.cls]}</span><div><b style="color:${RC[r.cls]}">${no} ${esc(m.san)} ${verb}</b>` +
+          (r.bestSan && !['best', 'brilliant', 'great', 'book'].includes(r.cls) ? `<span>${esc(r.bestSan)} was best</span>` : '') + `</div></div>`;
+      }
+      h += '<div class="sfa-rv-moves">';
+      for (let i = 0; i < rv.moves.length; i += 2) {
+        h += `<div class="sfa-rv-mrow"><span class="sfa-num">${i / 2 + 1}.</span>`;
+        for (const j of [i, i + 1]) {
+          if (j >= rv.moves.length) { h += '<span></span>'; continue; }
+          const r = rv.results[j];
+          h += `<button type="button" class="sfa-rv-mv${rv.sel === j ? ' sfa-on' : ''}" data-i="${j}"><i>${RICON[r.cls]}</i>${esc(rv.moves[j].san)}</button>`;
+        }
+        h += '</div>';
+      }
+      h += '</div>';
+      h += `<div class="sfa-rv-actions"><button type="button" class="sfa-btn" data-act="pgn">Export PGN</button>` +
+        `<button type="button" class="sfa-btn" data-act="puzzles">Practice mistakes${rv.puzzles ? ` (${rv.puzzles})` : ''}</button>` +
+        `<button type="button" class="sfa-btn" data-act="start">Review again</button></div>`;
+    }
+    if (h !== rvSig) { rvBox.innerHTML = h; rvSig = h; }
+  }
+  rvBox.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('[data-act], .sfa-rv-mv, .sfa-graph');
+    if (!b) return;
+    if (b.classList.contains('sfa-graph')) {
+      if (!review || !review.results) return;
+      const r = b.getBoundingClientRect();
+      const i = Math.round(((e.clientX - r.left) / r.width) * (review.fens.length - 1)) - 1;
+      review.sel = Math.max(0, Math.min(review.moves.length - 1, i));
+      renderReview();
+      const el = rvBox.querySelector('.sfa-rv-mv.sfa-on');
+      if (el) el.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (b.classList.contains('sfa-rv-mv')) { review.sel = +b.dataset.i; renderReview(); return; }
+    const act = b.dataset.act;
+    if (act === 'start') startReview();
+    else if (act === 'cancel') { review = null; jobQueue.length = 0; renderReview(); }
+    else if (act === 'pgn') exportPgn();
+    else if (act === 'puzzles') chrome.runtime.sendMessage({ type: 'open-puzzles' }).catch(() => {});
+  });
+
+  // ---------------------------------------------------------------- render
   function render() {
     if (!settings.enabled || !pos) {
       setArrows([]);
-      setIcon(null, null);
-      renderHints(null, null);
-      evalBar.style.display = 'none';
+      renderHints(null);
+      setPieceGlow(null);
+      fxLayer.innerHTML = '';
+      if (dimSquares.length) { dimSquares = []; syncDim(); }
+      renderDock();
       return;
     }
-    if (pos.over) return renderGameOver();
-    const stm = pos.stm;
-    const myColor = flipped ? 'b' : 'w';
-    const hidden = settings.reveal === 'hint' && !hintShown;
-    const hideArrows = (settings.myTurnOnly && stm !== myColor) || hidden;
-    const graded = gradeLastMove();
-    const best = lines[1];
-
-    // arrows
+    updateExplanation();
+    const cls = expl && expl.uci === (lines[1] && lines[1].pv[0]) ? expl.cls : null;
+    // a chime when Stockfish finds a brilliant or great move
+    if ((cls === 'brilliant' || cls === 'great') && chimeKey !== pos.fen && !hintHidden()) { chimeKey = pos.fen; chime(cls); }
+    // line player: show the line instead of the usual arrows
+    if (lp.k && lp.fen === pos.fen) {
+      renderHints(null);
+      setPieceGlow(null);
+      lpRender();
+      if (settings.showEval) renderDock();
+      return;
+    }
+    if (dimSquares.length) { dimSquares = []; syncDim(); }
+    if (!hov.sq) fxLayer.innerHTML = '';
+    // hint first: only outline the piece to move
+    if (hintHidden()) {
+      const bm = lines[1] && lines[1].pv[0];
+      setArrows([]);
+      renderHints(bm, null, true);
+      setPieceGlow(bm ? bm.slice(0, 2) : null, CLASS_COLOR.best, null);
+      if (settings.showEval) renderDock();
+      return;
+    }
     const list = [];
-    if (!hideArrows && preview && lines[preview]) {
-      list.push(...pvArrows(lines[preview].pv, ARROW.lines[preview - 1] || ARROW.lines[2]));
-    } else if (!hideArrows) {
-      if (settings.threat && threat && threat.pv[0]) {
-        list.push({ uci: threat.pv[0], color: ARROW.threat, opacity: 0.8, width: 13, dashed: true, cls: 'sfa-arrow-threat' });
-      }
-      const n = settings.multipv || 1;
-      for (let k = n; k >= 2; k--) {
-        const l = lines[k];
-        if (l && l.pv[0] && (!best || l.pv[0] !== best.pv[0])) list.push({ uci: l.pv[0], color: ARROW.lines[k - 1] || ARROW.lines[2], opacity: 0.72, width: 13 });
-      }
-      if (settings.followup && best && best.pv[1]) list.push({ uci: best.pv[1], color: ARROW.reply, opacity: 0.55, width: 10, dashed: true });
-      if (best && best.pv[0]) list.push({ uci: best.pv[0], color: ARROW.lines[0], opacity: 0.9, width: 18, cls: 'sfa-arrow-best', glow: true });
+    for (let k = settings.multipv || 1; k >= 1; k--) {
+      const l = lines[k];
+      if (k === 1 && expl && expl.threat && settings.threats !== false && cls)
+        list.push({ uci: expl.threat, color: THREAT_COLOR, opacity: 0.7, width: 10, threat: true });
+      if (!l || !l.pv[0]) continue;
+      const best = k === 1;
+      list.push({
+        uci: l.pv[0],
+        color: best ? bestColorFor(cls) : ARROW_ALT[k - 2],
+        opacity: best ? 0.95 : 0.7,
+        width: best ? 17 : 12,
+        best,
+        rank: k,
+      });
     }
     setArrows(list);
-    setIcon(graded && pos.lastUci ? pos.lastUci.slice(2, 4) : null, graded ? graded.grade : null);
-    renderHints(
-      !hideArrows && !preview && settings.highlight && best ? best.pv[0] : null,
-      !hideArrows && !preview && settings.highlight && settings.threat && threat ? threat.pv[0] : null
-    );
-
-    // eval bar
-    if (settings.evalBar && best) {
-      const sc = whiteScore(best, stm);
-      const w = winPct(sc.cp || 0, sc.mate, true);
-      evalBar.style.display = 'block';
-      evalBar.classList.toggle('sfa-flip', flipped);
-      evalFill.style.height = w + '%';
-      evalText.textContent = sc.mate !== null ? 'M' + Math.abs(sc.mate) : Math.abs((sc.cp || 0) / 100).toFixed(1);
-      const whiteAhead = sc.mate !== null ? sc.mate > 0 : (sc.cp || 0) >= 0;
-      evalText.className = 'sfa-evaltext ' + (whiteAhead !== flipped ? 'sfa-at-bottom' : 'sfa-at-top');
-      evalText.classList.toggle('sfa-on-white', whiteAhead);
-    } else {
-      evalBar.style.display = 'none';
-    }
-
-    // panel
-    if (!settings.panel) return;
-    panel.classList.toggle('sfa-collapsed', panelCollapsed);
-    $p('.sfa-collapse').textContent = panelCollapsed ? '+' : '–';
-    const head = $p('.sfa-headscore');
-    if (best) {
-      const sc = whiteScore(best, stm);
-      const whiteAhead = sc.mate !== null ? sc.mate > 0 : (sc.cp || 0) >= 0;
-      head.textContent = formatScore(sc);
-      head.className = 'sfa-headscore ' + (whiteAhead ? 'sfa-chip-w' : 'sfa-chip-b');
-    } else {
-      head.textContent = '…';
-      head.className = 'sfa-headscore';
-    }
-
-    // keep showing the last opening reached, like Chess.com does once a game leaves theory
-    let op = globalThis.SFA_opening ? globalThis.SFA_opening(pos.fen) : null;
-    if (op) lastOpening = { op, ply: pos.ply };
-    else if (lastOpening && pos.ply >= lastOpening.ply && pos.ply - lastOpening.ply < 60) op = lastOpening.op;
-    else lastOpening = null;
-    const depthTxt = best ? `Depth ${best.depth}` : 'Thinking';
-    const nps = best && best.nps ? `${best.nps >= 1e6 ? (best.nps / 1e6).toFixed(1) + 'M' : Math.round(best.nps / 1000) + 'k'} n/s` : '';
-    $p('.sfa-meta').innerHTML =
-      `<span class="sfa-turn"><i class="sfa-turn-dot sfa-turn-${stm}"></i>${stm === 'w' ? 'White' : 'Black'} to move</span>` +
-      `<span class="sfa-depth">${searchDone ? '' : '<i class="sfa-spin"></i>'}${depthTxt}${nps ? ' · ' + nps : ''}</span>`;
-    const opEl = $p('.sfa-opening');
-    if (op) { opEl.style.display = 'flex'; opEl.innerHTML = `${G.iconSvg('book', 16)}<span><b>${esc(op.eco)}</b> ${esc(op.name)}</span>`; }
-    else opEl.style.display = 'none';
-
-    if (graded) {
-      $p('.sfa-grade').style.display = 'block';
-      $p('.sfa-grade').innerHTML = gradeCard(graded, pos.lastSan);
-    } else {
-      $p('.sfa-grade').style.display = 'none';
-    }
-
-    let rows = '';
-    const n = settings.multipv || 1;
-    for (let k = 1; k <= n; k++) {
-      const l = lines[k];
-      if (!l) continue;
-      rows +=
-        `<div class="sfa-line${preview === k ? ' sfa-hov' : ''}" data-k="${k}"><i class="sfa-swatch" style="background:${ARROW.lines[k - 1]}"></i>` +
-        scoreChip(whiteScore(l, stm)) +
-        `<span class="sfa-pv">${formatPv(pos.fen, l.san)}</span></div>`;
-    }
-    if (hidden) rows = `<div class="sfa-wait">Hint mode: press <b>H</b> to show the best move.</div>`;
-    else if (hideArrows) rows = `<div class="sfa-wait">Opponent to move. Arrows show on your turn.</div>` + rows;
-    $p('.sfa-lines').innerHTML = rows || '<div class="sfa-wait"><i class="sfa-spin"></i>Analyzing…</div>';
-
-    if (settings.threat && threat && threat.san && threat.san.length) {
-      $p('.sfa-threat').style.display = 'flex';
-      const tc = stm === 'w' ? 'b' : 'w';
-      $p('.sfa-threat').innerHTML =
-        `<span class="sfa-tag">Threat</span><span class="sfa-pv">${threat.san.slice(0, 4).map((x, i) => G.figurine(esc(x), i % 2 ? stm : tc)).join(' ')}</span>`;
-    } else {
-      $p('.sfa-threat').style.display = 'none';
-    }
-
-    $p('.sfa-foot').textContent = (engineLabel || 'Stockfish 19') + (pos.exact ? '' : ' · position guessed from board');
+    renderHints(lines[1] && lines[1].pv[0], cls);
+    const bm = lines[1] && lines[1].pv[0];
+    if (settings.fxOutline === false) setPieceGlow(null);
+    else setPieceGlow(bm ? bm.slice(0, 2) : null, bestColorFor(cls), bm && pieceElAt(bm.slice(2, 4)) ? bm.slice(2, 4) : null);
+    if (settings.showEval) renderDock();
   }
 
-  function renderGameOver() {
-    setArrows([]);
-    renderHints(null, null);
-    const winner = pos.over === 'checkmate' ? (pos.stm === 'w' ? 'b' : 'w') : null;
-    // the mating move is the best move there is
-    const mateGrade = pos.over === 'checkmate' && pos.lastUci && settings.grade
-      ? { grade: 'best', bestSan: null, mover: winner, opening: null } : null;
-    setIcon(mateGrade ? pos.lastUci.slice(2, 4) : null, mateGrade ? 'best' : null);
-    if (settings.evalBar) {
-      evalBar.style.display = 'block';
-      evalBar.classList.toggle('sfa-flip', flipped);
-      evalFill.style.height = winner === 'w' ? '100%' : winner === 'b' ? '0%' : '50%';
-      evalText.textContent = winner ? (winner === 'w' ? '1-0' : '0-1') : '½';
-      evalText.className = 'sfa-evaltext ' + ((winner !== 'b') !== flipped ? 'sfa-at-bottom' : 'sfa-at-top');
-      evalText.classList.toggle('sfa-on-white', winner !== 'b');
-    } else {
-      evalBar.style.display = 'none';
-    }
-    if (!settings.panel) return;
-    panel.classList.toggle('sfa-collapsed', panelCollapsed);
-    $p('.sfa-collapse').textContent = panelCollapsed ? '+' : '–';
-    const head = $p('.sfa-headscore');
-    head.textContent = winner ? (winner === 'w' ? '1-0' : '0-1') : '½-½';
-    head.className = 'sfa-headscore ' + (winner === 'b' ? 'sfa-chip-b' : 'sfa-chip-w');
-    $p('.sfa-meta').innerHTML = '';
-    $p('.sfa-opening').style.display = 'none';
-    const text =
-      pos.over === 'checkmate'
-        ? `${winner === 'w' ? 'White' : 'Black'} wins by checkmate`
-        : pos.over === 'stalemate' ? 'Draw by stalemate' : 'Draw by insufficient material';
-    $p('.sfa-lines').innerHTML =
-      `<div class="sfa-over"><div class="sfa-over-t">${winner ? (winner === 'w' ? 'White' : 'Black') + ' won' : 'Draw'}</div><div class="sfa-over-s">${text}</div></div>`;
-    $p('.sfa-threat').style.display = 'none';
-    if (mateGrade && pos.lastSan) {
-      $p('.sfa-grade').style.display = 'block';
-      $p('.sfa-grade').innerHTML = gradeCard(mateGrade, pos.lastSan);
-    } else $p('.sfa-grade').style.display = 'none';
-    $p('.sfa-foot').textContent = engineLabel || 'Stockfish 19';
-  }
-
-  // ------------------------------------------------------------------ engine messages
+  // ---------------------------------------------------------------- engine messages
   chrome.runtime.onMessage.addListener((msg) => {
+    if (msg && msg.job) return onJobMessage(msg);
     if (!msg || !pos || msg.reqId !== reqId || msg.fen !== pos.fen) return;
-    if (msg.engine) engineLabel = msg.engine;
-
     if (msg.type === 'engine-info') {
-      const l = { depth: msg.depth, cp: msg.cp, mate: msg.mate, pv: msg.pv, nps: msg.nps };
-      l.san = pvToSan(pos.fen, msg.pv, 10);
-      lines[msg.multipv] = l;
-      if (msg.multipv === 1) {
-        const sc = whiteScore(l, pos.stm);
-        const key = fenKey(pos.fen);
-        const old = evalCache.get(key);
-        if (!old || old.depth <= l.depth) {
-          evalCache.set(key, { depth: l.depth, whiteCp: sc.cp || 0, whiteMate: sc.mate, best: l.pv[0], second: old && old.depth === l.depth ? old.second : null });
-          if (evalCache.size > 3000) evalCache.delete(evalCache.keys().next().value);
-        }
-      } else if (msg.multipv === 2) {
-        const e = evalCache.get(fenKey(pos.fen));
-        if (e && Math.abs(e.depth - l.depth) <= 1) e.second = whiteScore(l, pos.stm);
-      }
-      scheduleRender();
-    } else if (msg.type === 'engine-threat') {
-      threat = { depth: msg.depth, cp: msg.cp, mate: msg.mate, pv: msg.pv };
-      try {
-        const parts = pos.fen.split(' ');
-        parts[1] = parts[1] === 'w' ? 'b' : 'w';
-        parts[3] = '-';
-        threat.san = pvToSan(parts.join(' '), msg.pv, 4);
-      } catch (_) { threat.san = []; }
-      scheduleRender();
-    } else if (msg.type === 'engine-done') {
+      // a search resumed after a review/hover job starts shallow again: keep the deeper line we had
+      const old = lines[msg.multipv];
+      if (old && msg.depth < old.depth) return;
+      lines[msg.multipv] = { depth: msg.depth, cp: msg.cp, mate: msg.mate, pv: msg.pv };
+      render();
+    } else if (msg.type === 'engine-best') {
       searchDone = true;
-      scheduleRender();
+      render();
     }
   });
 
-  // ------------------------------------------------------------------ main loop
-  function threatFenFor(fen) {
-    try {
-      const g = new Chess(fen);
-      if (g.inCheck()) return null; // can't "pass" while in check
-      const parts = fen.split(' ');
-      parts[1] = parts[1] === 'w' ? 'b' : 'w';
-      parts[3] = '-';
-      const tf = parts.join(' ');
-      new Chess(tf);
-      return tf;
-    } catch (_) {
-      return null;
-    }
+  // ---------------------------------------------------------------- main loop
+  // A board change is only trusted once it reads the same twice in a row, so half-finished
+  // animations and drags never get analysed.
+  let candidate = '', stableTimer = 0;
+
+  function clearPosition() {
+    pos = null;
+    lines = {};
+    searchDone = false;
+    render();
   }
 
   function refresh(force) {
     if (!settings.enabled) {
       if (pos) chrome.runtime.sendMessage({ type: 'stop' }).catch(() => {});
-      pos = null;
-      lines = {};
-      threat = null;
-      scheduleRender();
+      clearPosition();
       return;
     }
-    const allowed = pageAllowed();
-    if (!allowed) {
-      if (!paused) {
-        paused = true;
-        chrome.runtime.sendMessage({ type: 'stop' }).catch(() => {});
-        pos = null;
-        lines = {};
-        threat = null;
-        scheduleRender();
-      }
-      showPaused(true);
-      return;
-    }
-    if (paused) { paused = false; showPaused(false); force = true; }
     const board = findBoard();
-    boardEl = board;
+    if (board !== boardEl) { boardEl = board; watchBoard(); }
     if (!board) return;
 
     const state = SITE === 'lichess' ? readLichess(board) : readChessCom(board);
-    if (!state) return;
+    if (!state || state.dragging) return;
+    const flipChanged = flipped !== state.flipped;
     flipped = state.flipped;
-    const sig = gridToPlacement(state.grid) + (state.flipped ? 'F' : '') + (state.lastTo ? state.lastTo.join('') : '');
-    if (sig === lastSig && pos && !force) return; // nothing moved: skip move-list parsing and replay
-    lastSig = sig;
 
-    const next = resolvePosition(state);
-    if (!next) return;
-    if (pos && next.fen === pos.fen && !force) return;
-
-    next.stm = next.fen.split(' ')[1];
-    { const f = next.fen.split(' '); next.ply = ((+f[5] || 1) - 1) * 2 + (f[1] === 'b' ? 1 : 0); }
-    if (next.exact) lastExactFen = next.fen;
-    try {
-      const g = new Chess(next.fen);
-      if (g.isCheckmate()) next.over = 'checkmate';
-      else if (g.isStalemate()) next.over = 'stalemate';
-      else if (g.isInsufficientMaterial()) next.over = 'draw';
-    } catch (_) {}
-    pos = next;
-    hintShown = false;
-    preview = 0;
-    lines = {};
-    threat = null;
-    searchDone = false;
-    reqId++;
-    scheduleRender();
-    if (pos.over) {
-      chrome.runtime.sendMessage({ type: 'stop' }).catch(() => {});
+    const sig = gridToPlacement(state.grid) + (state.lastTo ? state.lastTo.join('') : '') + (state.flipped ? 'F' : '');
+    if (sig !== candidate) {
+      candidate = sig;
+      clearTimeout(stableTimer);
+      stableTimer = setTimeout(() => refresh(force), 70);
       return;
     }
 
+    const next = resolvePosition(state);
+    if (!next) return;
+    if (pos && next.fen === pos.fen && !force) {
+      if (flipChanged) render();
+      return;
+    }
+    if (next.exact) lastExact = next.fen;
+
+    next.stm = next.fen.split(' ')[1];
+    // opening name, like Chess.com's opening bar: deepest known position in the game so far
+    const known = Explain ? Explain.openingFor(next.hist || [next.fen], OPENINGS) : null;
+    if (known) openingName = known[1];
+    else if (next.hist || !next.exact || placementOf(next.fen) === START) openingName = '';
+    pos = next;
+    dock.dataset.fen = pos.fen;
+    lines = {};
+    searchDone = false;
+    expl = null;
+    explKey = '';
+    expanded.clear();
+    revealed = false;
+    lpReset();
+    hoverClear();
+    reqId++;
+    render();
+
+    let over = false;
+    try { const g = new Chess(pos.fen); over = g.isGameOver(); } catch (_) {}
+    if (over) {
+      chrome.runtime.sendMessage({ type: 'stop' }).catch(() => {});
+      searchDone = true;
+      render();
+      return;
+    }
+    if (engineBusy()) { liveWaiting = true; return; } // a review/hover search is running; we resume after it
     chrome.runtime
-      .sendMessage({
-        type: 'analyze',
-        reqId,
-        fen: pos.fen,
-        threatFen: settings.threat ? threatFenFor(pos.fen) : null,
-        engine: settings.engine,
-        mode: settings.mode,
-        depth: settings.depth,
-        seconds: settings.seconds,
-        multipv: settings.multipv,
-        hash: settings.engine === 'full' ? 128 : 32
-      })
+      .sendMessage({ type: 'analyze', reqId, fen: pos.fen, depth: settings.depth, multipv: Math.max(2, settings.multipv || 1) })
       .catch(() => {});
   }
 
-  setInterval(() => refresh(false), 200);
+  // React the instant the board changes, with a slow poll as a safety net.
+  let observer = null, kick = 0;
+  function watchBoard() {
+    if (observer) observer.disconnect();
+    if (!boardEl) return;
+    const strip = (v) => (v || '').replace(/\s*sfa-piece-[\w-]+/g, '').replace(/\s*--sfa-[\w-]+:[^;]*;?/g, '').trim();
+    observer = new MutationObserver((muts) => {
+      // ignore the piece glow we put on the site's own piece element
+      muts = muts.filter((m) => !(m.type === 'attributes' && strip(m.oldValue) === strip(m.target.getAttribute(m.attributeName))));
+      if (!muts.length) return;
+      // ignore our own layers
+      if (muts.every((m) => hintLayer.contains(m.target) || badgeLayer.contains(m.target) || fxLayer.contains(m.target) || boardSvg.contains(m.target) || m.target === boardEl && [...m.addedNodes, ...m.removedNodes].every((n) => n === hintLayer || n === boardSvg || n === badgeLayer || n === fxLayer))) return;
+      clearTimeout(kick);
+      kick = setTimeout(() => refresh(false), 30);
+    });
+    observer.observe(boardEl, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style'] });
+  }
+  setInterval(() => refresh(false), 400);
 })();

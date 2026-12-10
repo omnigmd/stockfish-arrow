@@ -9,12 +9,12 @@
 /* Design: dark warm-gray surfaces, green primary with 3D buttons, bold system type. */
 :root{--bg:#312e2b;--panel:#262522;--head:#21201d;--raise:#3c3a37;--raise2:#4b4847;--line:#3c3a37;--text:#fff;--muted:#c3c2c1;--dim:#a7a6a2;--faint:#8b8987;--green:#81b64c;--green-d:#45753c;--green-h:#a3d160;--yellow:#f7c631;--blue:#5c8bb0;--red:#fa412d;--orange:#ffa459;--light-sq:#ebecd0;--dark-sq:#739552}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);font:600 15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+html,body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--green-h);text-decoration:none}a:hover{text-decoration:underline}
 h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.01em}
 .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:8px;padding:12px 20px;font:800 16px/1.2 inherit;font-family:inherit;color:#fff;background:var(--green);box-shadow:0 5px 0 var(--green-d);cursor:pointer;transform:translateY(-2px);transition:filter .12s,transform .06s,box-shadow .06s;text-decoration:none!important}
-.btn:hover{filter:brightness(1.08)}.btn:active{transform:translateY(1px);box-shadow:0 2px 0 var(--green-d)}
+.btn,.btn.small{font-weight:800}.btn:hover{filter:brightness(1.08)}.btn:active{transform:translateY(1px);box-shadow:0 2px 0 var(--green-d)}
 .btn.gray{background:var(--raise);box-shadow:0 5px 0 #2b2926;color:var(--muted)}.btn.gray:hover{color:#fff}
 .btn.small{padding:8px 14px;font-size:14px}.btn[disabled]{opacity:.55;cursor:default;filter:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -192,43 +192,75 @@ h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.01em}
     </g>
 </defs></svg>
 
-<!-- ======================================================= top bar -->
+<!-- ======================================================= sidebar (Chess.com-style) -->
 <style>
-.top{position:sticky;top:0;z-index:20;background:var(--head);border-bottom:1px solid #1a1917}
-.top .wrap{display:flex;align-items:center;gap:22px;height:60px}
-.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;color:#fff!important;text-decoration:none!important}
-.logo svg{width:32px;height:32px}
-.nav{display:flex;gap:4px;margin-left:8px}
-.nav a{color:var(--muted);padding:8px 12px;border-radius:6px;font-weight:700;text-decoration:none}
-.nav a:hover{background:var(--raise);color:#fff}
-.nav a.on{color:#fff;background:var(--raise)}
-.top .btn{margin-left:auto}
-@media (max-width:820px){.nav{margin-left:0;gap:0}.nav a{padding:8px 7px;font-size:13px}.top .btn{display:none}.logo span{display:none}}
+body{padding-left:146px}
+.side{position:fixed;left:0;top:0;bottom:0;width:146px;z-index:30;display:flex;flex-direction:column;background:#262421;border-right:1px solid #1d1c1a;overflow-y:auto;scrollbar-width:none}
+.logo{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:16px 12px 14px;font-weight:800;font-size:15px;line-height:1.1;color:#fff!important;text-decoration:none!important;letter-spacing:-.01em}
+.logo svg{width:36px;height:36px;border-radius:8px}
+.nav{display:flex;flex-direction:column}
+.nav a{display:flex;align-items:center;gap:10px;height:48px;padding:0 12px;color:rgba(255,255,255,.85);font-size:15px;font-weight:700;text-decoration:none!important;position:relative}
+.nav a svg{width:28px;height:28px;flex:none}
+.nav a:hover{background:rgba(0,0,0,.2);color:#fff}
+.nav a.on{background:rgba(0,0,0,.25);color:#fff}
+.nav a.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--green)}
+.side-cta{margin:14px 10px 0;display:flex;flex-direction:column;gap:8px}
+.side-cta .btn{width:100%;padding:10px 6px;font-size:14px;border-radius:6px}
+.side-foot{margin-top:auto;padding:14px 12px;color:var(--faint);font-size:11px;font-weight:600;line-height:1.4}
+.az-left{top:16px!important}
+@media (max-width:900px){
+  body{padding-left:0}
+  .side{position:sticky;top:0;bottom:auto;width:auto;height:56px;flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid #1d1c1a;overflow-x:auto}
+  .logo{flex-direction:row;padding:0 12px;font-size:16px}.logo svg{width:30px;height:30px}
+  .nav{flex-direction:row}.nav a{height:56px;padding:0 9px;font-size:14px;gap:6px}.nav a svg{width:22px;height:22px}
+  .nav a.on::before{left:8px;right:8px;top:auto;bottom:0;width:auto;height:3px;border-radius:3px 3px 0 0}
+  .side-cta,.side-foot{display:none}
+  .az-left{top:72px!important}
+}
+@media (max-width:560px){.logo span,.nav a span{display:none}}
 </style>
-<header class="top"><div class="wrap">
+<aside class="side">
   <a class="logo" href="#home"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="13" fill="#312e2b"/><rect x="0" y="0" width="16" height="16" fill="#403d39"/><rect x="32" y="0" width="16" height="16" fill="#403d39"/><rect x="16" y="16" width="16" height="16" fill="#403d39"/><rect x="48" y="16" width="16" height="16" fill="#403d39"/><rect x="0" y="32" width="16" height="16" fill="#403d39"/><rect x="32" y="32" width="16" height="16" fill="#403d39"/><rect x="16" y="48" width="16" height="16" fill="#403d39"/><rect x="48" y="48" width="16" height="16" fill="#403d39"/><path d="M15 49 38 26" stroke="#81b64c" stroke-width="8" stroke-linecap="round"/><path d="M51 13 29 19 45 35Z" fill="#81b64c"/></svg><span>Stockfish Arrow</span></a>
   <nav class="nav">
-    <a href="#home" data-nav="home">Home</a>
-    <a href="#play" data-nav="play">Board</a>
-    <a href="#bot" data-nav="bot">Practice</a>
-    <a href="#review" data-nav="review">Review</a>
-    <a href="#extension" data-nav="extension">Extension</a>
+    <a href="#home" data-nav="home"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#81b64c" d="M16 4 3 15h4v12h7v-8h4v8h7V15h4z"/></svg><span>Home</span></a>
+    <a href="#play" data-nav="play"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="4" width="24" height="24" rx="3" fill="#ebecd0"/><path fill="#739552" d="M4 4h6v6H4zm12 0h6v6h-6zM10 10h6v6h-6zm12 0h6v6h-6zM4 16h6v6H4zm12 0h6v6h-6zm-6 6h6v6h-6zm12 0h6v6h-6z"/><path d="M8 24 22 10" stroke="#48c1f9" stroke-width="3.4" stroke-linecap="round"/><path fill="#48c1f9" d="m26 6-9 2 7 7z"/></svg><span>Analysis</span></a>
+    <a href="#bot" data-nav="bot"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="9" width="20" height="16" rx="5" fill="#e69f4a"/><circle cx="12" cy="17" r="2.6" fill="#fff"/><circle cx="20" cy="17" r="2.6" fill="#fff"/><path stroke="#e69f4a" stroke-width="2.4" stroke-linecap="round" d="M16 9V5"/><circle cx="16" cy="4.5" r="2" fill="#e69f4a"/><path fill="#fff" d="M12 21.5h8v1.6h-8z"/></svg><span>Play Bots</span></a>
+    <a href="#review" data-nav="review"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#81b64c"/><path fill="#fff" d="m16 8.6 2.3 4.7 5.2.8-3.8 3.6.9 5.1-4.6-2.4-4.6 2.4.9-5.1-3.8-3.6 5.2-.8z"/></svg><span>Review</span></a>
+    <a href="#extension" data-nav="extension"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#d26ad0" d="M13 4a3 3 0 0 1 3 3v1h6a2 2 0 0 1 2 2v6h1a3 3 0 1 1 0 6h-1v4a2 2 0 0 1-2 2h-5v-1a3 3 0 1 0-6 0v1H6a2 2 0 0 1-2-2v-5h1a3 3 0 1 0 0-6H4v-5a2 2 0 0 1 2-2h4V7a3 3 0 0 1 3-3z"/></svg><span>Extension</span></a>
   </nav>
-  <a class="btn small" href="#play">Open the board</a>
-</div></header>
+  <div class="side-cta">
+    <a class="btn" href="#play">Analyze</a>
+    <a class="btn gray" href="#extension">Get v6</a>
+  </div>
+  <div class="side-foot">Free · runs in your browser · Stockfish 19</div>
+</aside>
 
 <!-- ======================================================= HOME -->
 <style>
 .view{display:none}.view.on{display:block}
-.hero{padding:56px 0 40px}
-.hero .wrap{display:grid;grid-template-columns:1.05fr 1fr;gap:48px;align-items:center}
+.hero{padding:40px 0 48px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:56px;align-items:center}
+.hero-copy{text-align:center;display:flex;flex-direction:column;align-items:center}
+.hero-copy h1{font-size:46px;line-height:1.1;margin:0 0 18px;max-width:440px}
+.hero-copy h1 em{font-style:normal;color:var(--green)}
+.stats{display:flex;gap:22px;justify-content:center;color:var(--dim);font-size:14px;margin-bottom:30px;flex-wrap:wrap}
+.stats b{color:#fff;font-weight:800}
+.bigbtn{display:flex;align-items:center;gap:18px;width:100%;max-width:400px;padding:16px 22px;margin-bottom:16px;border-radius:12px;background:var(--green);box-shadow:0 6px 0 var(--green-d),0 8px 16px rgba(0,0,0,.25);color:#fff!important;text-decoration:none!important;text-align:left;transition:filter .1s,transform .05s}
+.bigbtn:hover{filter:brightness(1.07)}.bigbtn:active{transform:translateY(3px);box-shadow:0 3px 0 var(--green-d)}
+.bigbtn.gray{background:#454241;box-shadow:0 6px 0 #2b2926,0 8px 16px rgba(0,0,0,.25)}
+.bigbtn.gray:active{box-shadow:0 3px 0 #2b2926}
+.bb-ic{width:52px;height:52px;flex:none;display:grid;place-items:center;border-radius:10px;background:rgba(0,0,0,.18)}
+.bb-ic svg{width:40px;height:40px}
+.bb-t{display:flex;flex-direction:column;line-height:1.2}
+.bb-t b{font-size:24px;font-weight:800;text-shadow:0 1px 0 rgba(0,0,0,.2)}
+.bb-t small{font-size:14px;font-weight:400;opacity:.85;margin-top:3px}
 .eyebrow{display:inline-flex;align-items:center;gap:8px;background:var(--panel);border-radius:999px;padding:6px 14px 6px 8px;color:var(--muted);font-size:13px;font-weight:700}
 .eyebrow b{background:var(--green);color:#fff;border-radius:999px;padding:2px 9px;font-size:12px}
 .hero h1{font-size:54px;line-height:1.05;margin:18px 0 16px}
 .hero h1 em{font-style:normal;color:var(--green)}
 .hero p.lead{color:var(--muted);font-size:18px;font-weight:600;max-width:520px;margin:0 0 28px}
 .hero .ctas{display:flex;gap:14px;flex-wrap:wrap}
-.works{display:flex;gap:18px;margin-top:28px;color:var(--dim);font-size:13px;font-weight:700;align-items:center;flex-wrap:wrap}
+.works{display:flex;gap:18px;margin-top:14px;justify-content:center;color:var(--dim);font-size:13px;font-weight:700;align-items:center;flex-wrap:wrap}
 .works span{display:inline-flex;align-items:center;gap:7px;background:var(--panel);padding:6px 12px;border-radius:6px;color:#fff}
 .works i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(129,182,76,.25)}
 .demo{display:grid;grid-template-columns:26px 1fr;gap:10px;position:relative}
@@ -236,27 +268,24 @@ h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.01em}
 .demo-cap{grid-column:2;display:flex;justify-content:space-between;align-items:center;margin-top:10px;color:var(--dim);font-size:13px}
 .demo-cap b{color:#fff}
 .demo-move{background:var(--panel);border-radius:6px;padding:4px 10px;color:#fff;font-weight:800;font-variant-numeric:tabular-nums}
-@media (max-width:900px){.hero .wrap{grid-template-columns:1fr}.hero h1{font-size:40px}}
+@media (max-width:1000px){.hero .wrap{grid-template-columns:1fr;gap:36px}.hero-copy h1{font-size:36px}}
 </style>
 <main id="v-home" class="view">
 <section class="hero"><div class="wrap">
-  <div>
-    <span class="eyebrow"><b>Free</b> Stockfish 19 · runs in your browser</span>
-    <h1>See the <em>best move</em>,<br>right on the board.</h1>
-    <p class="lead">Drag pieces for both sides and Stockfish shows the best move with arrows and grades every move. Practice against eight bots, review your Chess.com games by username, or add the extension for analysis boards.</p>
-    <div class="ctas">
-      <a class="btn" href="#play">Open the board</a>
-      <a class="btn gray" href="#bot">Play a bot</a>
-      <a class="btn gray" href="#review">Review a game</a>
-    </div>
-    <div class="works">No account · no install · <span><i></i>works on Chromebooks</span></div>
-  </div>
-  <div>
+  <div class="hero-board">
     <div class="demo">
       <div class="evalbar" id="demoEval"><div class="fill"></div><span class="etext"></span></div>
       <div class="boardbox" id="demoBoard"></div>
       <div class="demo-cap"><span><b>Live demo</b> · the Opera Game, 1858 · <span id="demoEngine">loading Stockfish…</span></span><span class="demo-move" id="demoMove">…</span></div>
     </div>
+  </div>
+  <div class="hero-copy">
+    <h1>Find the Best Move on <em>Every Board</em></h1>
+    <div class="stats"><span><b>Stockfish 19</b> engine</span><span><b>10</b> move grades</span><span><b>100%</b> free</span></div>
+    <a class="bigbtn" href="#play"><span class="bb-ic"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="4" width="24" height="24" rx="3" fill="#ebecd0"/><path fill="#739552" d="M4 4h6v6H4zm12 0h6v6h-6zM10 10h6v6h-6zm12 0h6v6h-6zM4 16h6v6H4zm12 0h6v6h-6zm-6 6h6v6h-6zm12 0h6v6h-6z"/><path d="M8 24 22 10" stroke="#48c1f9" stroke-width="3.4" stroke-linecap="round"/><path fill="#48c1f9" d="m26 6-9 2 7 7z"/></svg></span><span class="bb-t"><b>Analysis Board</b><small>Drag pieces for both sides and see the best move</small></span></a>
+    <a class="bigbtn gray" href="#bot"><span class="bb-ic"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="9" width="20" height="16" rx="5" fill="#e69f4a"/><circle cx="12" cy="17" r="2.6" fill="#fff"/><circle cx="20" cy="17" r="2.6" fill="#fff"/><path stroke="#e69f4a" stroke-width="2.4" stroke-linecap="round" d="M16 9V5"/><circle cx="16" cy="4.5" r="2" fill="#e69f4a"/><path fill="#fff" d="M12 21.5h8v1.6h-8z"/></svg></span><span class="bb-t"><b>Play Bots</b><small>Eight bots, from beginner to full strength</small></span></a>
+    <a class="bigbtn gray" href="#review"><span class="bb-ic"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#81b64c"/><path fill="#fff" d="m16 8.6 2.3 4.7 5.2.8-3.8 3.6.9 5.1-4.6-2.4-4.6 2.4.9-5.1-3.8-3.6 5.2-.8z"/></svg></span><span class="bb-t"><b>Review a Game</b><small>Accuracy, grades and the best line in any position</small></span></a>
+    <div class="works">No account · no install · <span><i></i>works on Chromebooks</span></div>
   </div>
 </div></section>
 
@@ -265,11 +294,11 @@ h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.01em}
 .features h2{font-size:32px;text-align:center;margin-bottom:8px}
 .features .sub{color:var(--dim);text-align:center;margin:0 0 34px;font-size:16px}
 .fgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.fcard{display:block;color:#fff!important;text-decoration:none!important;transition:transform .12s,background .12s;background:var(--panel);border-radius:10px;padding:22px 22px 24px;border-bottom:4px solid #1e1d1b}
+.fcard{display:block;color:#fff!important;text-decoration:none!important;transition:transform .12s,background .12s;background:var(--panel);border-radius:10px;padding:22px 22px 24px;box-shadow:0 4px 0 #1e1d1b}
 .fcard .ic{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;margin-bottom:14px;font-size:22px;font-weight:900;color:#fff}
 .fcard:hover{background:#2e2c29;transform:translateY(-2px)}
 .fcard h3{font-size:18px;margin-bottom:6px}
-.fcard p{margin:0;color:var(--dim);font-size:14px;font-weight:600}
+.fcard p{margin:0;color:var(--dim);font-size:15px;font-weight:400}
 @media (max-width:900px){.fgrid{grid-template-columns:1fr 1fr}}@media (max-width:600px){.fgrid{grid-template-columns:1fr}}
 .strip{background:var(--panel);padding:44px 0}
 .strip .wrap{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
@@ -284,7 +313,7 @@ h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.01em}
     <a class="fcard" href="#bot"><div class="ic" style="background:#5c8bb0">🤖</div><h3>Practice vs bots</h3><p>Eight Stockfish bots from about 400 to full strength. Ask for a hint, take moves back, then review the game.</p></a>
     <a class="fcard" href="#review"><div class="ic" style="background:#f7c631;color:#312e2b">±</div><h3>Game report</h3><p>Accuracy for both players, a grade for every move, an eval graph and the best line in any position.</p></a>
     <a class="fcard" href="#review"><div class="ic" style="background:#3c3a37">♞</div><h3>Your Chess.com games</h3><p>Type your username to pull your finished games through Chess.com's public API and review any of them.</p></a>
-    <a class="fcard" href="#extension"><div class="ic" style="background:#ffa459">➕</div><h3>Chrome extension</h3><p>Arrows on Chess.com and Lichess analysis boards and bot games. It pauses itself in games against people.</p></a>
+    <a class="fcard" href="#extension"><div class="ic" style="background:#ffa459">➕</div><h3>Chrome extension</h3><p>Version 6: best-move arrows, Game Review, hover preview, a line player and puzzles from your own mistakes, on Chess.com and Lichess.</p></a>
   </div>
 </div></section>
 <section class="strip"><div class="wrap">
@@ -455,10 +484,32 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
 .note{display:flex;gap:14px;background:#3b2f22;border-left:4px solid var(--orange);border-radius:8px;padding:14px 16px;color:#f0dcc4;font-size:14px;margin-bottom:60px}
 @media (max-width:760px){.dl{grid-template-columns:1fr}}
 </style>
+<style>
+.vtag{display:inline-block;vertical-align:middle;margin-left:6px;padding:2px 10px;border-radius:999px;background:var(--green);color:#fff;font-size:16px;font-weight:800}
+.newgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:0 0 28px}
+.nf{display:flex;gap:14px;align-items:flex-start;background:var(--panel);border-radius:10px;padding:14px 16px;box-shadow:0 3px 0 #1e1d1b}
+.nf-ic{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:900;font-size:17px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.nf b{font-size:16px;font-weight:800}
+.nf p{margin:2px 0 0;color:var(--dim);font-size:14px}
+@media (max-width:760px){.newgrid{grid-template-columns:1fr}}
+</style>
 <main id="v-extension" class="view"><div class="wrap">
   <div class="page-head">
-    <h1>Get the Stockfish Arrow extension</h1>
-    <p>Add best-move arrows, an eval bar and move grades to analysis boards and games against the computer on Chess.com and Lichess. It pauses itself in games against people. No extension needed for this site's own board.</p>
+    <h1>Stockfish Arrow <span class="vtag">v6</span> for Chrome</h1>
+    <p>Stockfish 19 on Chess.com and Lichess: best-move arrows that explain why each move is best, an eval bar, Game Review, and puzzles made from your own mistakes. No extension needed for this site's own board.</p>
+  </div>
+
+  <div class="newgrid">
+    <div class="nf"><span class="nf-ic" style="background:#81b64c">★</span><div><b>Game Review</b><p>Accuracy for both players and every move graded, from Brilliant to Blunder.</p></div></div>
+    <div class="nf"><span class="nf-ic" style="background:#48c1f9">∿</span><div><b>Eval graph</b><p>See who was winning across the whole game. Click any point to jump to that move.</p></div></div>
+    <div class="nf"><span class="nf-ic" style="background:#26c2a3">▶</span><div><b>Line player</b><p>Step through the best line on the board, with ghost pieces where each move lands.</p></div></div>
+    <div class="nf"><span class="nf-ic" style="background:#f7c631;color:#312e2b">◉</span><div><b>Hover preview</b><p>Hover over a piece to see a rated dot and an eval on every square it can reach.</p></div></div>
+    <div class="nf"><span class="nf-ic" style="background:#ffa459">?</span><div><b>Mistake puzzles</b><p>Your mistakes and blunders from each review become puzzles you can practise.</p></div></div>
+    <div class="nf"><span class="nf-ic" style="background:#749bbf">!</span><div><b>Hint first</b><p>Only outline the piece to move, then reveal the full move when you're ready.</p></div></div>
+    <div class="nf"><span class="nf-ic" style="background:#a88865">📖</span><div><b>Opening trainer</b><p>Shows the opening name and its book moves, and flags the moment you leave theory.</p></div></div>
+    <div class="nf"><span class="nf-ic" style="background:#d26ad0">✦</span><div><b>Arrow styles</b><p>Neon, Classic or Minimal arrows, your own color, and every effect on or off.</p></div></div>
+    <div class="nf"><span class="nf-ic" style="background:#5d9948">♪</span><div><b>Sounds</b><p>A chime when Stockfish finds a brilliant or great move.</p></div></div>
+    <div class="nf"><span class="nf-ic" style="background:#8b8987">⤓</span><div><b>PGN export</b><p>Save any game as a PGN with the engine's evals and comments built in.</p></div></div>
   </div>
 
   <div class="dl">
@@ -479,7 +530,7 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
   </div>
 
   <div class="steps">
-    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
+    <div class="step"><h3>Unzip the download</h3><p>Open <code>stockfish-arrow-v6.zip</code> and extract it. On a Chromebook, copy the folder out of the zip into <b>My files</b> first.</p></div>
     <div class="step"><h3>Open Chrome's extensions page</h3><p>Type <code>chrome://extensions</code> in the address bar (websites aren't allowed to link there) and turn on <b>Developer mode</b> in the top right.</p>
       <div class="acts"><button class="btn small gray" data-copy="chrome://extensions">Copy chrome://extensions</button><span class="dlmsg" data-copied></span></div></div>
     <div class="step"><h3>Load the extension</h3><p>Click <b>Load unpacked</b> and pick the <b>inner</b> <code>stockfish-arrow</code> folder, the one with <code>manifest.json</code> inside.</p>
@@ -488,21 +539,22 @@ code,.kbd{background:var(--raise);border-radius:5px;padding:2px 7px;font:700 13p
     ├── manifest.json
     ├── content.js
     └── engine/</div></div>
-    <div class="step"><h3>Pin it</h3><p>Click the puzzle-piece icon in Chrome's toolbar and pin <b>Stockfish Arrow</b>. Its popup has every setting: strength, depth, arrows, threats, grades.</p></div>
-    <div class="step"><h3>Open an analysis board or a bot game</h3><p>The arrows appear by themselves. Refresh any tab that was already open. <span class="kbd">Alt</span> + <span class="kbd">Shift</span> + <span class="kbd">S</span> turns it on or off, <span class="kbd">H</span> shows the move in hint mode, and <span class="kbd">Alt</span> + <span class="kbd">Shift</span> + <span class="kbd">C</span> copies the FEN.</p>
+    <div class="step"><h3>Pin it</h3><p>Click the puzzle-piece icon in Chrome's toolbar and pin <b>Stockfish Arrow</b>. Its popup has every setting: depth, lines, hint mode, hover preview, arrow style and effects, sounds, and your mistake puzzles.</p></div>
+    <div class="step"><h3>Open a board on Chess.com or Lichess</h3><p>The arrows appear by themselves. Refresh any tab that was already open. <span class="kbd">Alt</span> + <span class="kbd">Shift</span> + <span class="kbd">S</span> turns it on or off, <span class="kbd">Alt</span> + <span class="kbd">Shift</span> + <span class="kbd">H</span> reveals the move in Hint First mode, and <span class="kbd">Alt</span> + <span class="kbd">Shift</span> + <span class="kbd">C</span> copies the FEN.</p>
       <div class="acts"><a class="btn small" href="https://www.chess.com/analysis" target="_blank" rel="noopener">Open Chess.com analysis</a><a class="btn small gray" href="https://lichess.org/analysis" target="_blank" rel="noopener">Open Lichess analysis</a></div></div>
   </div>
 
   <h2 style="font-size:24px;margin-bottom:12px">Troubleshooting</h2>
   <div class="faq">
     <details><summary>"Manifest file is missing or unreadable"</summary><p>Chrome was pointed at the wrong folder. Pick the folder that directly contains <code>manifest.json</code>, usually the inner <code>stockfish-arrow</code> folder, and make sure you chose an unzipped folder, not the .zip file.</p></details>
-    <details><summary>It says "paused"</summary><p>That page is a game against a person, where engine help is against the rules. Open an analysis board or a game against the computer instead.</p></details>
+    <details><summary>Game Review says "No moves found"</summary><p>Review needs the page's move list. Open a game that shows its moves (the analysis board, a bot game or a finished game) and press <b>Start Review</b> in the panel's Review tab.</p></details>
+    <details><summary>Where are my puzzles?</summary><p>Run a Game Review first. Mistakes, misses and blunders by the side at the bottom of the board are saved as puzzles. Open them from the Review tab, the panel's ⋯ menu, or the popup.</p></details>
     <details><summary>No arrow shows up</summary><p>Refresh the tab. Check the popup's on/off switch is green. The first analysis after starting Chrome takes a few seconds while the engine loads.</p></details>
     <details><summary>The arrow is for the wrong side</summary><p>Set <b>Side to move</b> in the popup to White or Black. Normally it's detected from the move list.</p></details>
     <details><summary>The panel covers the move list</summary><p>Drag the panel by its header wherever you want; it stays there. Double-click the header to put it back next to the board.</p></details>
     <details><summary>The download button doesn't do anything</summary><p>Some views can't save files. Open this page in a normal browser tab on a computer and try again.</p></details>
   </div>
-  <div class="note"><b>⚠</b><span>Engine help in games against people gets accounts banned on every chess site, so the extension switches itself off there. Chess.com's rules for third-party tools also don't allow engine suggestions on its pages, so using the extension on Chess.com is at your own risk. This site's own board and bots have no such limits.</span></div>
+  <div class="note"><b>⚠</b><span>Using engine help in games against people breaks Chess.com's and Lichess's fair-play rules and can get your account closed. Use it for analysis, bot games and reviewing your games.</span></div>
 </div></main>
 
 <!-- ======================================================= ANALYZER -->
@@ -1339,8 +1391,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) demo.
 
 // ------------------------------------------------------------- downloads
 const EXT_FILES = ['manifest.json', 'background.js', 'offscreen.html', 'offscreen.js', 'content.js', 'content.css', 'popup.html', 'popup.js',
-  'icons/icon16.png', 'icons/icon48.png', 'icons/icon128.png', 'lib/chess.js', 'lib/openings.js', 'lib/grade.js', 'lib/CHESSJS-LICENSE.txt',
-  'engine/sf-lite.js', 'engine/sf-lite.wasm', 'engine/STOCKFISH-LICENSE.txt', 'engine/sf-full.js'];
+  'puzzles.html', 'puzzles.js', 'puzzles.css',
+  'icons/icon16.png', 'icons/icon48.png', 'icons/icon128.png',
+  'lib/chess.js', 'lib/openings.js', 'lib/explain.js', 'lib/pieces.js', 'lib/CHESSJS-LICENSE.txt', 'lib/OPENINGS-LICENSE.txt', 'lib/PIECES-LICENSE.txt',
+  'engine/stockfish.js', 'engine/stockfish.wasm', 'engine/STOCKFISH-LICENSE.txt', 'engine/sf-full.js'];
 const FULL_PARTS = ['engine/sf-full.part0.wasm', 'engine/sf-full.part1.wasm', 'engine/sf-full.part2.wasm', 'engine/sf-full.part3.wasm'];
 let downloadsApi;
 async function getDownloads() {
@@ -1384,11 +1438,7 @@ async function buildAndSave(kind) {
     const total = files.length + (kind === 'full' ? FULL_PARTS.length : 0);
     let done = 0;
     for (const f of files) {
-      let data = await fetchBuf('ext/' + f);
-      if (kind === 'lite' && (f === 'content.js' || f === 'popup.js')) {
-        data = new TextDecoder().decode(data).replace("engine: 'full'", "engine: 'lite'");
-      }
-      root.file(f, data);
+      root.file(f, await fetchBuf('ext/' + f));
       bar.style.width = (2 + (++done / total) * 48) + '%';
     }
     if (kind === 'full') {
@@ -1405,7 +1455,7 @@ async function buildAndSave(kind) {
       (m) => { bar.style.width = (50 + m.percent / 2) + '%'; });
     bar.style.width = '100%';
     msg.textContent = 'Confirm the download to save the file.';
-    await api.save({ filename: kind === 'full' ? 'stockfish-arrow.zip' : 'stockfish-arrow-lite.zip', data: blob });
+    await api.save({ filename: kind === 'full' ? 'stockfish-arrow-v6.zip' : 'stockfish-arrow-v6-lite.zip', data: blob });
     msg.textContent = 'Saved. Now follow the steps below.';
   } catch (e) {
     const code = e && e.code;

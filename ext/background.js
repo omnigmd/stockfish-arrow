@@ -35,6 +35,18 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
     return;
   }
 
+  // The offscreen engine tells us which build it started
+  if (msg.type === 'engine-name') {
+    chrome.storage.local.set({ engineName: msg.name });
+    return;
+  }
+
+  // Open the mistake-puzzles trainer
+  if (msg.type === 'open-puzzles') {
+    chrome.tabs.create({ url: chrome.runtime.getURL('puzzles.html') + (msg.id ? '#' + msg.id : '') });
+    return;
+  }
+
   // From a content script: stop thinking
   if (msg.type === 'stop') {
     chrome.runtime.sendMessage({ target: 'offscreen', type: 'stop' }).catch(() => {});
