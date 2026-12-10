@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; width: 330px;
+      font: 600 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #ffffff; background: #312e2b;
+    }
+    header {
+      display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+      background: #21201d;
+    }
+    header img { width: 30px; height: 30px; border-radius: 6px; }
+    header h1 { margin: 0; font-size: 16px; font-weight: 800; }
+    header p { margin: 0; font-size: 11px; color: #a7a6a2; font-weight: 600; }
+    header .switch { margin-left: auto; }
+    main { padding: 4px 10px 12px; }
+    .card { background: #262522; border-radius: 8px; padding: 2px 12px; margin-top: 10px; }
+    .card h2 {
+      margin: 10px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .7px; color: #8b8987; font-weight: 800;
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; }
+    .row + .row { border-top: 1px solid #3c3a37; }
+    label { font-weight: 700; color: #ffffff; }
+    small { display: block; color: #a7a6a2; font-weight: 500; font-size: 11px; }
+    .val { color: #81b64c; font-weight: 800; font-variant-numeric: tabular-nums; }
+    input[type=range] { width: 100%; accent-color: #81b64c; margin: 2px 0 8px; }
+    select {
+      border: 0; border-radius: 5px; padding: 6px 8px; background: #3c3a37; color: #ffffff;
+      font: inherit; font-weight: 700; cursor: pointer;
+    }
+    .seg { display: flex; gap: 4px; }
+    .seg button {
+      border: 0; padding: 6px 12px; border-radius: 5px; background: #3c3a37; color: #c3c2c1;
+      font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 #2b2926;
+      transform: translateY(-1px);
+    }
+    .seg button:hover { color: #ffffff; background: #4b4847; }
+    .seg button.on { background: #81b64c; color: #ffffff; box-shadow: 0 3px 0 #45753c; }
+    .switch { position: relative; width: 42px; height: 24px; flex: none; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; background: #4b4847; border-radius: 24px; cursor: pointer; transition: .2s; }
+    .slider::before {
+      content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px;
+      background: #ffffff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.4);
+    }
+    .switch input:checked + .slider { background: #81b64c; }
+    .switch input:checked + .slider::before { transform: translateX(18px); }
+    .hint { margin: 12px 4px 0; font-size: 11px; color: #a7a6a2; font-weight: 600; }
+    kbd { background: #3c3a37; border-radius: 3px; padding: 1px 5px; font-size: 10px; color: #ffffff; box-shadow: 0 2px 0 #2b2926; }
+    .hidden { display: none; }
+    .swatches { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: middle; }
+    .swatches i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" alt="">
+    <div><h1>Stockfish Arrow</h1><p>Stockfish 19 · Chess.com &amp; Lichess</p></div>
+    <span class="switch" title="On / off"><input type="checkbox" id="enabled"><span class="slider"></span></span>
+  </header>
+
+  <main>
+    <div class="card">
+      <h2>Engine</h2>
+      <div class="row">
+        <div><label>Strength</label><small id="engineHint"></small></div>
+        <div class="seg" id="engineSeg"><button data-v="full">Max</button><button data-v="lite">Fast</button></div>
+      </div>
+      <div class="row">
+        <label>Search by</label>
+        <div class="seg" id="modeSeg"><button data-v="depth">Depth</button><button data-v="time">Time</button></div>
+      </div>
+      <div id="depthBox">
+        <div class="row" style="padding-bottom:0"><label for="depth">Depth</label><span class="val" id="depthVal"></span></div>
+        <input type="range" id="depth" min="8" max="34" step="1">
+      </div>
+      <div id="timeBox" class="hidden">
+        <div class="row" style="padding-bottom:0"><label for="seconds">Think time</label><span class="val" id="secondsVal"></span></div>
+        <input type="range" id="seconds" min="0.5" max="10" step="0.5">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>On the board</h2>
+      <div class="row">
+        <label for="multipv">Arrows <span class="swatches"><i style="background:#81b64c"></i><i style="background:#f7c631"></i><i style="background:#5c8bb0"></i></span></label>
+        <select id="multipv">
+          <option value="1">Best move</option>
+          <option value="2">Top 2</option>
+          <option value="3">Top 3</option>
+        </select>
+      </div>
+      <div class="row"><div><label>Show moves</label><small id="revealHint">Arrows appear right away</small></div>
+        <div class="seg" id="revealSeg"><button data-v="always">Always</button><button data-v="hint">Press H</button></div></div>
+      <div class="row"><div><label for="highlight">Highlight squares</label><small>Glow on the piece to move and its target</small></div>
+        <span class="switch"><input type="checkbox" id="highlight"><span class="slider"></span></span></div>
+      <div class="row"><div><label for="followup">Expected reply</label><small>Dashed arrow for the opponent's best answer</small></div>
+        <span class="switch"><input type="checkbox" id="followup"><span class="slider"></span></span></div>
+      <div class="row"><div><label for="threat">Threats</label><small>Red arrow: what the opponent wants to do</small></div>
+        <span class="switch"><input type="checkbox" id="threat"><span class="slider"></span></span></div>
+      <div class="row"><div><label for="grade">Grade moves</label><small>Best, excellent, inaccuracy, mistake, blunder</small></div>
+        <span class="switch"><input type="checkbox" id="grade"><span class="slider"></span></span></div>
+      <div class="row"><label for="evalBar">Eval bar</label>
+        <span class="switch"><input type="checkbox" id="evalBar"><span class="slider"></span></span></div>
+      <div class="row"><div><label for="panel">Analysis panel</label><small>Drag to move · double-click header to reset</small></div>
+        <span class="switch"><input type="checkbox" id="panel"><span class="slider"></span></span></div>
+      <div class="row"><div><label for="myTurnOnly">Only on my turn</label><small>Hide arrows while the opponent moves</small></div>
+        <span class="switch"><input type="checkbox" id="myTurnOnly"><span class="slider"></span></span></div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div><label for="side">Side to move</label><small>Only change if detection is wrong</small></div>
+        <select id="side">
+          <option value="auto">Auto</option>
+          <option value="w">White</option>
+          <option value="b">Black</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="hint">On/off: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> · Copy FEN: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd><br>Pauses itself in games against people.</div>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>
