@@ -11,7 +11,7 @@
   const OPENINGS = globalThis.SFA_OPENINGS || {};
   const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
   const DEFAULTS = {
-    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true,
+    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true,
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
@@ -166,6 +166,75 @@
       if (sq && grid[sq[1]][sq[0]]) { lastTo = sq; break; }
     }
     return { grid, flipped: isFlipped, lastTo, dragging };
+  }
+
+  // ---------------------------------------------------------------- clock reading
+  // Best-effort: reads the on-page clock text for both players. Site markup for clocks shifts
+  // more often than the board itself, so every selector here is tried in order and the feature
+  // simply stays quiet (no warning, ever) if none of them find a number — it never guesses.
+  function parseClockText(t) {
+    if (!t) return null;
+    t = t.trim().replace(/^[^\d]*/, '');
+    const m = /^(\d+):(\d\d)(?::(\d\d))?(?:\.(\d))?$/.exec(t) || /^(\d+):(\d\d)$/.exec(t);
+    if (m) {
+      if (m[3] !== undefined) return (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) + (m[4] ? +m[4] / 10 : 0);
+      return (+m[1]) * 60 + (+m[2]) + (m[4] ? +m[4] / 10 : 0);
+    }
+    const s = /^(\d+(?:\.\d+)?)$/.exec(t);
+    return s ? +s[1] : null;
+  }
+  function readClocks() {
+    if (SITE === 'lichess') {
+      const top = document.querySelector('.rclock-top .time, .rclock.rclock-top .time');
+      const bot = document.querySelector('.rclock-bottom .time, .rclock.rclock-bottom .time');
+      const top2 = top && parseClockText(top.textContent);
+      const bot2 = bot && parseClockText(bot.textContent);
+      if (top2 == null && bot2 == null) return null;
+      // bottom clock belongs to whichever side faces the viewer, i.e. !flipped -> white at bottom
+      return flipped ? { w: top2, b: bot2 } : { w: bot2, b: top2 };
+    }
+    const wEl = document.querySelector('[data-cy="clock-white"], .clock-component.clock-white, .clock-white [class*="clock-time"]');
+    const bEl = document.querySelector('[data-cy="clock-black"], .clock-component.clock-black, .clock-black [class*="clock-time"]');
+    const w = wEl && parseClockText(wEl.textContent);
+    const b = bEl && parseClockText(bEl.textContent);
+    if (w == null && b == null) return null;
+    return { w, b };
+  }
+  // very rough "how sharp is this position" read, using only the legal-move count and whether
+  // the side to move is in check — no extra engine calls, as requested.
+  function positionComplexity(fen) {
+    try {
+      const g = new Chess(fen);
+      const n = g.moves().length;
+      if (g.isCheck()) return 'sharp';
+      if (n <= 8) return 'simple';
+      if (n >= 34) return 'sharp';
+      return 'normal';
+    } catch (_) { return null; }
+  }
+  let clockHist = null; // last clock reading {w,b,t}, to measure time spent on the move just played
+  let clockNote = '';
+  const CLOCK_SLOW_SIMPLE = 25; // seconds: flag spending this long in a near-forced/simple position
+  const CLOCK_FAST_SHARP = 3; // seconds: flag moving this fast in a genuinely sharp position
+  function trackClock(fenBefore, moverColor) {
+    clockNote = '';
+    if (settings.clockAwareness === false) { clockHist = null; return; }
+    const now = readClocks();
+    const prev = clockHist;
+    clockHist = now ? { w: now.w, b: now.b, t: Date.now() } : null;
+    if (!now || !prev || prev[moverColor] == null || now[moverColor] == null) return;
+    const spent = prev[moverColor] - now[moverColor];
+    if (spent < 0.5 || spent > 1800) return; // clock reset/new game/garbage read — ignore
+    const full = +fenBefore.split(' ')[5];
+    const bookish = !!(OPENINGS && OPENINGS[bookKey(fenBefore)]) && full <= 12;
+    if (bookish) return;
+    const cx = positionComplexity(fenBefore);
+    if (!cx) return;
+    if (cx === 'simple' && spent >= CLOCK_SLOW_SIMPLE) {
+      clockNote = `⏱️ ${Math.round(spent)}s spent on a fairly simple position — worth watching the clock here.`;
+    } else if (cx === 'sharp' && spent <= CLOCK_FAST_SHARP) {
+      clockNote = `⏱️ Only ${spent.toFixed(1)}s on a sharp position — make sure that was checked carefully.`;
+    }
   }
 
   function gridToPlacement(grid) {
@@ -1122,6 +1191,7 @@
     else if (!best) html = searchDone ? '<div class="sfa-line sfa-line-msg">Game over</div>' : skeleton(shown);
     else {
       html = '';
+      if (clockNote) html += `<div class="sfa-clock">${esc(clockNote)}</div>`;
       for (let k = 1; k <= shown; k++) {
         const l = lines[k];
         if (!l || !l.pv || !l.pv[0]) { html += skeleton(1); continue; }
@@ -1873,6 +1943,23 @@
     });
     bumpDailyActivity('reviews');
     saveMistakePatterns(rv);
+    recordOutcome(rv.side, result);
+  }
+  // keeps the last 20 game outcomes (for whichever side you were playing) so a rough losing
+  // streak can be noticed and surfaced as a gentle "maybe take a break" check-in — never nagging,
+  // just a dismissible line on the review panel, and only for an actual losing streak, not a dip.
+  let tiltStreak = 0, tiltDismissedAt = 0;
+  function recordOutcome(side, result) {
+    if ((side !== 'w' && side !== 'b') || result === '*') return;
+    const outcome = result === '1/2-1/2' ? 'draw' : (result === '1-0') === (side === 'w') ? 'win' : 'loss';
+    chrome.storage.local.get({ sfaRecentOutcomes: [] }, (l) => {
+      const list = [...(l.sfaRecentOutcomes || []), { outcome, ts: Date.now() }].slice(-20);
+      chrome.storage.local.set({ sfaRecentOutcomes: list });
+      let streak = 0;
+      for (let i = list.length - 1; i >= 0; i--) { if (list[i].outcome === 'loss') streak++; else break; }
+      tiltStreak = streak;
+      renderReview();
+    });
   }
   // remembers which tactical motif you missed each time you blunder, mistake or miss a move, so the
   // Stats page can show your recurring blind spots and the panel can call one out when it recurs
@@ -1953,6 +2040,104 @@
     });
   }
 
+  // ---------------------------------------------------------------- share card
+  // Draws a shareable PNG summary of a finished Game Review: accuracy, the move breakdown,
+  // the biggest blunder, any brilliancies, and the top missed tactical motifs for this game.
+  function shareCard(rv) {
+    if (!rv || !rv.results || !rv.acc) return;
+    const W = 1080, H = 1080;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    // background
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#15202b'); bg.addColorStop(1, '#0c1319');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    ctx.textBaseline = 'alphabetic';
+    // title
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 44px Arial, sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('Game Review', 64, 100);
+    ctx.fillStyle = '#7fa6c9'; ctx.font = '600 24px Arial, sans-serif';
+    const openingTxt = (() => {
+      let o = '';
+      for (let i = Math.min(rv.fens.length - 1, 30); i >= 0; i--) { const x = OPENINGS[bookKey(rv.fens[i])]; if (x) { o = x[1]; break; } }
+      return o;
+    })();
+    ctx.fillText(openingTxt || 'Stockfish Arrow', 64, 136);
+    // accuracy
+    const accTxt = (a) => (a === null || a === undefined ? '–' : a.toFixed(1));
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e8e8e8'; ctx.font = '600 26px Arial, sans-serif';
+    ctx.fillText('White', W * 0.28, 220); ctx.fillText('Black', W * 0.72, 220);
+    ctx.font = '800 96px Arial, sans-serif';
+    ctx.fillStyle = '#81b64c'; ctx.fillText(accTxt(rv.acc.w), W * 0.28, 310);
+    ctx.fillStyle = '#b0b0b0'; ctx.fillText(accTxt(rv.acc.b), W * 0.72, 310);
+    ctx.font = '500 22px Arial, sans-serif'; ctx.fillStyle = '#8a97a3';
+    ctx.fillText('ACCURACY', W * 0.28, 342); ctx.fillText('ACCURACY', W * 0.72, 342);
+    // divider
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.moveTo(64, 380); ctx.lineTo(W - 64, 380); ctx.stroke();
+    // move-quality breakdown
+    ctx.textAlign = 'left';
+    let y = 440;
+    for (const c of RORDER) {
+      const w = rv.counts.w[c] || 0, b = rv.counts.b[c] || 0;
+      if (!w && !b) continue;
+      ctx.fillStyle = RC[c]; ctx.font = '700 28px Arial, sans-serif';
+      ctx.fillText(RL[c], 64, y);
+      ctx.textAlign = 'right';
+      ctx.fillText(String(w), W * 0.46, y);
+      ctx.fillText(String(b), W - 64, y);
+      ctx.textAlign = 'left';
+      y += 44;
+    }
+    // biggest blunder / brilliancy callouts
+    y += 20;
+    const brilliant = rv.results.map((r, i) => ({ r, i })).filter((x) => x.r.cls === 'brilliant');
+    const blunders = rv.results.map((r, i) => ({ r, i })).filter((x) => x.r.cls === 'blunder').sort((a, b) => b.r.loss - a.r.loss);
+    if (brilliant.length) {
+      ctx.fillStyle = '#26c2a3'; ctx.font = '700 26px Arial, sans-serif';
+      const m = rv.moves[brilliant[0].i];
+      ctx.fillText(`✨ Brilliant: ${Math.floor(brilliant[0].i / 2) + 1}${m.color === 'w' ? '.' : '...'} ${m.san}${brilliant.length > 1 ? ` (+${brilliant.length - 1} more)` : ''}`, 64, y);
+      y += 44;
+    }
+    if (blunders.length) {
+      ctx.fillStyle = '#fa412d'; ctx.font = '700 26px Arial, sans-serif';
+      const m = rv.moves[blunders[0].i];
+      ctx.fillText(`💥 Biggest blunder: ${Math.floor(blunders[0].i / 2) + 1}${m.color === 'w' ? '.' : '...'} ${m.san}`, 64, y);
+      y += 44;
+    }
+    // top missed tactical motifs this game
+    const motifCount = {};
+    for (const r of rv.results) if (r.tags) for (const t of r.tags) motifCount[t] = (motifCount[t] || 0) + 1;
+    const topMotifs = Object.entries(motifCount).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    if (topMotifs.length) {
+      y += 10;
+      ctx.fillStyle = '#8a97a3'; ctx.font = '600 22px Arial, sans-serif';
+      ctx.fillText('MISSED THIS GAME', 64, y);
+      y += 36;
+      ctx.fillStyle = '#e8e8e8'; ctx.font = '600 24px Arial, sans-serif';
+      for (const [t, n] of topMotifs) {
+        const label = (Tactics && Tactics.LABEL && Tactics.LABEL[t]) || t;
+        ctx.fillText(`${TAG_ICON_SHARE[t] || '•'} ${label} × ${n}`, 64, y);
+        y += 36;
+      }
+    }
+    // footer
+    ctx.textAlign = 'center'; ctx.fillStyle = '#5a6672'; ctx.font = '500 20px Arial, sans-serif';
+    ctx.fillText('Stockfish Arrow — stockfish-arrow.vercel.app', W / 2, H - 48);
+    cv.toBlob((blob) => {
+      if (!blob) return;
+      const a = document.createElement('a');
+      const d = new Date();
+      a.href = URL.createObjectURL(blob);
+      a.download = `stockfish-arrow-review-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.png`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }, 'image/png');
+  }
+  const TAG_ICON_SHARE = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥' };
+
   // ---------------------------------------------------------------- PGN export
   function exportPgn() {
     const rv = review && review.results && review.results.length ? review : null;
@@ -2031,6 +2216,9 @@
         `<button type="button" class="sfa-btn" data-act="cancel">Cancel</button></div>`;
     } else {
       const acc = (a) => (a === null || a === undefined ? '–' : a.toFixed(1));
+      if (tiltStreak >= 3 && tiltDismissedAt !== tiltStreak) {
+        h += `<div class="sfa-tilt"><span>😮\u200d💨 ${tiltStreak} losses in a row — maybe take a short break?</span><button type="button" class="sfa-tilt-x" data-act="tiltdismiss" aria-label="Dismiss">✕</button></div>`;
+      }
       h += graphSvg(rv);
       h += `<div class="sfa-rv-acc"><span class="sfa-rv-lab">Accuracy</span><b class="sfa-acc sfa-acc-w">${acc(rv.acc.w)}</b><b class="sfa-acc sfa-acc-b">${acc(rv.acc.b)}</b></div>`;
       h += '<div class="sfa-rv-table">';
@@ -2068,6 +2256,7 @@
       }
       h += '</div>';
       h += `<div class="sfa-rv-actions"><button type="button" class="sfa-btn" data-act="pgn">Export PGN</button>` +
+        `<button type="button" class="sfa-btn" data-act="share">🖼 Share Card</button>` +
         `<button type="button" class="sfa-btn${rv.puzzles ? ' sfa-btn-primary' : ''}" data-act="retryall">↻ Retry mistakes${rv.puzzles ? ` (${rv.puzzles})` : ''}</button>` +
         `<button type="button" class="sfa-btn" data-act="stats">Stats</button>` +
         `<button type="button" class="sfa-btn" data-act="start">Review again</button></div>`;
@@ -2101,6 +2290,8 @@
     else if (act === 'retry') chrome.runtime.sendMessage({ type: 'open-puzzles', id: b.dataset.id }).catch(() => {});
     else if (act === 'retryall') chrome.runtime.sendMessage({ type: 'open-puzzles', game: review.gk }).catch(() => {});
     else if (act === 'stats') chrome.runtime.sendMessage({ type: 'open-stats' }).catch(() => {});
+    else if (act === 'share') shareCard(review);
+    else if (act === 'tiltdismiss') { tiltDismissedAt = tiltStreak; renderReview(); }
   });
 
   // ---------------------------------------------------------------- render
@@ -2266,6 +2457,8 @@
     if (known) openingName = known[1];
     else if (next.hist || !next.exact || placementOf(next.fen) === START) openingName = '';
     const prevPos = pos;
+    if (prevPos) trackClock(prevPos.fen, prevPos.stm === 'w' ? 'w' : 'b');
+    else { clockNote = ''; const c = readClocks(); clockHist = c ? { ...c, t: Date.now() } : null; }
     pos = next;
     dock.dataset.fen = pos.fen;
     if (!flipChanged) try { boardFx(prevPos, next); } catch (_) {}

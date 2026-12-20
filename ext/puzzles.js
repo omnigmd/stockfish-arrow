@@ -13,6 +13,19 @@
 
   const GAME = new URLSearchParams(location.search).get('game');
   let all = [], filter = GAME ? 'game' : 'all', idx = 0;
+  // a simple Leitner-box spaced-repetition schedule: solve it right on the first try and it moves
+  // up a box (further out before it's due again); get it wrong and it drops back to box 0, due
+  // again right away. box is stored on the puzzle itself (p.box, p.due) so it survives reloads.
+  const SRS_LADDER_DAYS = [1, 3, 7, 16, 35];
+  const DAY_MS = 86400000;
+  function scheduleSolved(p) {
+    p.box = Math.min((p.box || 0) + 1, SRS_LADDER_DAYS.length - 1);
+    p.due = Date.now() + SRS_LADDER_DAYS[p.box] * DAY_MS;
+  }
+  function scheduleWrong(p) {
+    p.box = 0;
+    p.due = Date.now(); // due again right away, not after a delay
+  }
   // streaks: puzzles solved in a row on the first try, and days in a row with a solve
   let streak = { cur: 0, best: 0, day: 0, lastDay: '', total: 0 };
   let clean = true;
@@ -57,7 +70,7 @@
     chrome.storage.local.get({ sfaPuzzles: [] }, (l) => { all = l.sfaPuzzles || []; cb && cb(); });
   }
   const saveAll = () => chrome.storage.local.set({ sfaPuzzles: all });
-  const shown = () => (filter === 'unsolved' ? all.filter((p) => !p.solved) : filter === 'game' ? all.filter((p) => p.gk === GAME) : all);
+  const shown = () => (filter === 'unsolved' ? all.filter((p) => !p.solved) : filter === 'due' ? all.filter((p) => (p.due || 0) <= Date.now()) : filter === 'game' ? all.filter((p) => p.gk === GAME) : all);
 
   // ------------------------------------------------------------ board
   function sqXY(sq) {
@@ -179,6 +192,7 @@
       setTimeout(() => SKIN && SKIN.play('correct'), 180);
       puzzle.solved = (puzzle.solved || 0) + 1;
       puzzle.tries = (puzzle.tries || 0) + 1;
+      if (puzzle.tries === 1) scheduleSolved(puzzle); // only a clean first-try solve earns a longer interval
       saveAll();
       onSolved();
       draw();
@@ -203,6 +217,7 @@
       setTimeout(() => SKIN && SKIN.play('wrong'), 180);
       onWrong();
       puzzle.tries = (puzzle.tries || 0) + 1;
+      scheduleWrong(puzzle);
       saveAll();
       draw();
       setStatus('wrong', 'Not the best move', `${m.san} isn't it. Try again.`);
@@ -256,7 +271,8 @@
   function renderList() {
     const list = shown();
     const solved = all.filter((p) => p.solved).length;
-    $('count').textContent = `${all.length} puzzle${all.length === 1 ? '' : 's'} · ${solved} solved`;
+    const due = all.filter((p) => (p.due || 0) <= Date.now()).length;
+    $('count').textContent = `${all.length} puzzle${all.length === 1 ? '' : 's'} · ${solved} solved · ${due} due today`;
     $('list').innerHTML = list.map((p, i) => {
       const [label, color] = CLS[p.cls] || ['Mistake', '#ffa459'];
       const tagIc = p.tags && p.tags[0] ? (TAG_ICON[p.tags[0]] || '') : '';

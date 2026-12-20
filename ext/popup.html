@@ -338,6 +338,11 @@
       <div class="switch"><input type="checkbox" id="winVideo"><label for="winVideo"><span></span></label></div>
     </div>
     <p class="sfa-note">Plays a full-screen clip the moment your side delivers checkmate. Click outside it, the ✕, or press Esc to skip it early. Drop your own clip in as <code>assets/win.mp4</code> in the unpacked extension folder — it's not bundled with the public download.</p>
+    <div class="row">
+      <label class="name" for="clockAwareness">Clock Awareness<small>Flag burning time in simple spots, or rushing in sharp ones</small></label>
+      <div class="switch"><input type="checkbox" id="clockAwareness"><label for="clockAwareness"><span></span></label></div>
+    </div>
+    <p class="sfa-note">Reads the on-page clock and compares how long each move took to a rough read of the position (legal-move count, whether you're in check) — no extra engine calls. It's a heuristic and depends on the site's own clock markup, so it can occasionally miss a reading rather than guess.</p>
   </div>
 
   <div class="sec">
