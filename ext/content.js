@@ -11,7 +11,7 @@
   const OPENINGS = globalThis.SFA_OPENINGS || {};
   const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
   const DEFAULTS = {
-    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true,
+    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true, opponentScouting: true,
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
@@ -199,6 +199,60 @@
     const b = bEl && parseClockText(bEl.textContent);
     if (w == null && b == null) return null;
     return { w, b };
+  }
+  // ---------------------------------------------------------------- opponent scouting
+  // Best-effort read of both players' usernames, so a game against someone you've already played
+  // can surface what you know about them from past reviewed games. Same spirit as the clock
+  // reader above: several selectors tried, silently gives up rather than guessing a name.
+  function readPlayerNames() {
+    if (SITE === 'lichess') {
+      const top = document.querySelector('.ruser-top a.user-link, .ruser-top .user-link, .game__meta .ruser-top');
+      const bot = document.querySelector('.ruser-bottom a.user-link, .ruser-bottom .user-link, .game__meta .ruser-bottom');
+      const topName = top && top.textContent.trim().replace(/\s+/g, ' ');
+      const botName = bot && bot.textContent.trim().replace(/\s+/g, ' ');
+      if (!topName && !botName) return null;
+      return flipped ? { w: topName || null, b: botName || null } : { w: botName || null, b: topName || null };
+    }
+    const wEl = document.querySelector('[data-cy="player-white-username"], .player-component.white .user-username-component, .board-layout-player-bottom:not(.flipped) [class*="user-username"]');
+    const bEl = document.querySelector('[data-cy="player-black-username"], .player-component.black .user-username-component, .board-layout-player-top [class*="user-username"]');
+    const w = wEl && wEl.textContent.trim().replace(/\s+/g, ' ');
+    const b = bEl && bEl.textContent.trim().replace(/\s+/g, ' ');
+    if (!w && !b) return null;
+    return { w: w || null, b: b || null };
+  }
+  let lastOpponentSeen = '';
+  let scoutCard = null;
+  function trackOpponent() {
+    if (settings.opponentScouting === false) return;
+    const names = readPlayerNames();
+    if (!names) return;
+    const myColor = myColorGuess();
+    const oppName = names[myColor === 'w' ? 'b' : 'w'];
+    if (!oppName || oppName === lastOpponentSeen) return;
+    lastOpponentSeen = oppName;
+    scoutCard = null;
+    const key = oppName.toLowerCase();
+    chrome.storage.local.get({ sfaGames: [] }, (l) => {
+      const games = (l.sfaGames || []).filter((g) => g.opponent && g.opponent.toLowerCase() === key);
+      if (!games.length) return;
+      const myResult = (g) => (g.result === '1/2-1/2' ? 'draw' : (g.result === '1-0') === (g.side === 'w') ? 'win' : g.result === '*' ? null : 'loss');
+      let wins = 0, losses = 0, draws = 0, accSum = 0, accN = 0;
+      const openings = {};
+      for (const g of games) {
+        const r = myResult(g);
+        if (r === 'win') wins++; else if (r === 'loss') losses++; else if (r === 'draw') draws++;
+        const myAcc = g.acc && g.acc[g.side];
+        if (myAcc != null) { accSum += myAcc; accN++; }
+        if (g.opening) openings[g.opening] = (openings[g.opening] || 0) + 1;
+      }
+      const topOpening = Object.entries(openings).sort((a, b) => b[1] - a[1])[0];
+      scoutCard = {
+        name: oppName, games: games.length, wins, losses, draws,
+        avgAcc: accN ? accSum / accN : null,
+        topOpening: topOpening ? topOpening[0] : null,
+      };
+      if (pos) renderDock();
+    });
   }
   // very rough "how sharp is this position" read, using only the legal-move count and whether
   // the side to move is in check — no extra engine calls, as requested.
@@ -1367,6 +1421,12 @@
   }
   function extraHtml() {
     let h = '';
+    if (scoutCard) {
+      const rec = `${scoutCard.wins}W ${scoutCard.losses}L${scoutCard.draws ? ` ${scoutCard.draws}D` : ''}`;
+      const accTxt = scoutCard.avgAcc != null ? ` · your avg accuracy ${scoutCard.avgAcc.toFixed(1)}` : '';
+      const openTxt = scoutCard.topOpening ? ` · most seen: ${esc(scoutCard.topOpening)}` : '';
+      h += `<div class="sfa-x sfa-x-scout"><span class="sfa-x-ic">🔎</span><div><b>Scouting: ${esc(scoutCard.name)}</b><span>${scoutCard.games} game${scoutCard.games === 1 ? '' : 's'} before — ${rec}${accTxt}${openTxt}</span></div></div>`;
+    }
     if (threat && threat.fen === pos.fen && settings.threats !== false) {
       const what = threat.mate ? `mate in ${threat.mate}` : `about ${(threat.gain / 100).toFixed(1)} pawns`;
       h += `<div class="sfa-x sfa-x-threat"><span class="sfa-x-ic">⚠</span><div><b>Threat</b><span>${sideName(threat.by)} threatens <em>${esc(threat.san)}</em>, worth ${what} if you ignore it.</span></div></div>`;
@@ -1974,7 +2034,9 @@
     try { const g = new Chess(last); if (g.isCheckmate()) result = stmOf(last) === 'w' ? '0-1' : '1-0'; else if (g.isGameOver()) result = '1/2-1/2'; } catch (_) {}
     let opening = '';
     for (let i = Math.min(rv.fens.length - 1, 30); i >= 0; i--) { const o = OPENINGS[bookKey(rv.fens[i])]; if (o) { opening = o[1]; break; } }
-    const g = { id: rv.gk, date: Date.now(), site: SITE, url: location.href, side: rv.side, acc: rv.acc, counts: rv.counts, opening, plies: rv.moves.length, result };
+    let opponent = null;
+    try { const names = readPlayerNames(); if (names) opponent = names[rv.side === 'w' ? 'b' : 'w'] || null; } catch (_) {}
+    const g = { id: rv.gk, date: Date.now(), site: SITE, url: location.href, side: rv.side, acc: rv.acc, counts: rv.counts, opening, plies: rv.moves.length, result, opponent };
     chrome.storage.local.get({ sfaGames: [] }, (l) => {
       const list = [g, ...l.sfaGames.filter((x) => x.id !== g.id)].slice(0, 500);
       chrome.storage.local.set({ sfaGames: list });
@@ -2345,6 +2407,7 @@
     }
     updateExplanation();
     trackRepertoire();
+    trackOpponent();
     maybeTablebase();
     maybeThreat();
     if (view === 'explorer') { explorerPreview = null; renderExplorer(); }
