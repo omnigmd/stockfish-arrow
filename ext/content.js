@@ -11,7 +11,7 @@
   const OPENINGS = globalThis.SFA_OPENINGS || {};
   const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
   const DEFAULTS = {
-    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true,
+    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, naturalArrow: true,
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
@@ -1650,6 +1650,63 @@
     try { const g = new Chess(pos.fen); const m = g.move(san); return m ? m.from + m.to + (m.promotion || '') : ''; } catch (_) { return ''; }
   }
 
+  // ---------------------------------------------------------------- natural (human) move
+  // A second, cyan arrow for the move a human is most likely to actually play — not necessarily
+  // the computer-perfect one. When the position is in Lichess's database we use real human move
+  // popularity (the most-played move wins, straight from the numbers); off the database we fall back
+  // to a quick heuristic over the engine's own candidate lines: captures, checks and central moves
+  // read as "natural" to a human eye, penalised if they give up much more than a point of advantage.
+  const natCache = new Map(); // fen -> explorer moves array | false (no data) | null (loading)
+  function fetchNatural(fen) {
+    if (natCache.has(fen)) return;
+    natCache.set(fen, null);
+    try {
+      chrome.runtime.sendMessage({ type: 'explorer', fen, db: 'lichess' }, (r) => {
+        if (chrome.runtime.lastError) { natCache.set(fen, false); return; }
+        natCache.set(fen, r && r.ok && r.data && r.data.moves && r.data.moves.length ? r.data.moves : false);
+        if (pos && pos.fen === fen) render();
+      });
+    } catch (_) { natCache.set(fen, false); }
+  }
+  function heuristicNatural(fen) {
+    const bl = lines[1];
+    const bestCp = bl ? (bl.mate != null ? (bl.mate > 0 ? 10000 : -10000) : bl.cp) : null;
+    let top = null, topScore = -Infinity;
+    for (let k = 1; k <= 3; k++) {
+      const l = lines[k];
+      if (!l || !l.pv[0]) continue;
+      const uci = l.pv[0];
+      let score = k === 1 ? 1.5 : 0;
+      try {
+        const g = new Chess(fen);
+        const mv = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined });
+        if (mv) {
+          if (mv.captured) score += 3;
+          if (g.isCheck()) score += 2;
+          const toFile = uci.charCodeAt(2) - 97, toRank = +uci[3] - 1;
+          score += Math.max(0, 2 - Math.max(Math.abs(toFile - 3.5), Math.abs(toRank - 3.5)));
+        }
+      } catch (_) { /* skip scoring this candidate */ }
+      const cp = l.mate != null ? (l.mate > 0 ? 10000 : -10000) : l.cp;
+      if (bestCp != null && cp != null) {
+        const loss = bestCp - cp;
+        score += loss <= 50 ? 2 : loss <= 120 ? 1 : -1;
+      }
+      if (score > topScore) { topScore = score; top = uci; }
+    }
+    return top;
+  }
+  function naturalMoveFor(fen) {
+    fetchNatural(fen);
+    const cached = natCache.get(fen);
+    if (cached) {
+      const sorted = cached.slice().sort((a, b) => ((b.white || 0) + (b.draws || 0) + (b.black || 0)) - ((a.white || 0) + (a.draws || 0) + (a.black || 0)));
+      const uci = sorted[0].uci || (sorted[0].san ? sanToUci(sorted[0].san) : '');
+      if (uci) return uci;
+    }
+    return heuristicNatural(fen);
+  }
+
   let review = null;
   let view = 'analysis';
   async function startReview() {
@@ -2036,6 +2093,10 @@
       });
     }
     if (view === 'explorer' && explorerPreview) list.push({ uci: explorerPreview, color: '#4a90d9', opacity: 0.85, width: 14, explorer: true });
+    if (settings.naturalArrow !== false && lines[1] && lines[1].pv[0]) {
+      const nat = naturalMoveFor(pos.fen);
+      if (nat && nat !== lines[1].pv[0]) list.push({ uci: nat, color: '#1fe8e8', opacity: 0.9, width: 13, natural: true });
+    }
     setArrows(list);
     renderHints(lines[1] && lines[1].pv[0], cls);
     const bm = lines[1] && lines[1].pv[0];
