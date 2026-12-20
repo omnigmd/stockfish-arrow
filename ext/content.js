@@ -11,7 +11,7 @@
   const OPENINGS = globalThis.SFA_OPENINGS || {};
   const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
   const DEFAULTS = {
-    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, naturalArrow: true,
+    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, naturalArrow: true, naturalStyle: 'popular',
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
@@ -1318,11 +1318,18 @@
     else if (msg.type === 'engine-best') finishJob(msg.job, msg.best);
   }
   const engineBusy = () => !!(jobActive || jobQueue.length);
+  // Style-based natural-move picks need more real candidate lines to choose among than the
+  // panel displays, since there's no Explorer data to fall back on for those styles.
+  function liveMultipv() {
+    const base = Math.max(2, settings.multipv || 1);
+    if (settings.naturalArrow !== false && settings.naturalStyle && settings.naturalStyle !== 'popular') return Math.max(base, 4);
+    return base;
+  }
   function resumeLive() {
     liveWaiting = false;
     if (!pos || searchDone || !settings.enabled) return;
     chrome.runtime
-      .sendMessage({ type: 'analyze', reqId, fen: pos.fen, depth: settings.depth, multipv: Math.max(2, settings.multipv || 1) })
+      .sendMessage({ type: 'analyze', reqId, fen: pos.fen, depth: settings.depth, multipv: liveMultipv() })
       .catch(() => {});
   }
 
@@ -1668,35 +1675,49 @@
       });
     } catch (_) { natCache.set(fen, false); }
   }
-  function heuristicNatural(fen) {
+  // Style weights are a transparent, hand-tuned heuristic over the engine's own candidate lines —
+  // a stylistic leaning, not a model of any specific player's actual games. "popular" never reaches
+  // here with a weight set of its own; it's the Explorer-backed path in naturalMoveFor, and only
+  // falls back to the 'popular' weights below when there's no database data for the position.
+  const STYLE_WEIGHTS = {
+    popular:     { top: 1.5, capture: 3,   check: 2,   central: 2,   lossClose: 2, lossMid: 1,  lossFar: -1, lossCloseCp: 50,  lossMidCp: 120 },
+    positional:  { top: 2,   capture: 0.5, check: 0.5, central: 3.5, lossClose: 3, lossMid: 0,  lossFar: -3, lossCloseCp: 30,  lossMidCp: 80 },
+    aggressive:  { top: 0.5, capture: 3.5, check: 4,   central: 1,   lossClose: 2, lossMid: 1.5, lossFar: 0.5, lossCloseCp: 80,  lossMidCp: 220 },
+    sharp:       { top: 1,   capture: 4.5, check: 5,   central: 0.5, lossClose: 2, lossMid: 2,  lossFar: 1,  lossCloseCp: 100, lossMidCp: 300 },
+  };
+  function heuristicNatural(fen, style) {
+    const w = STYLE_WEIGHTS[style] || STYLE_WEIGHTS.popular;
     const bl = lines[1];
     const bestCp = bl ? (bl.mate != null ? (bl.mate > 0 ? 10000 : -10000) : bl.cp) : null;
+    const max = Math.max(2, settings.multipv || 1, style && style !== 'popular' ? 4 : 0);
     let top = null, topScore = -Infinity;
-    for (let k = 1; k <= 3; k++) {
+    for (let k = 1; k <= max; k++) {
       const l = lines[k];
       if (!l || !l.pv[0]) continue;
       const uci = l.pv[0];
-      let score = k === 1 ? 1.5 : 0;
+      let score = k === 1 ? w.top : 0;
       try {
         const g = new Chess(fen);
         const mv = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined });
         if (mv) {
-          if (mv.captured) score += 3;
-          if (g.isCheck()) score += 2;
+          if (mv.captured) score += w.capture;
+          if (g.isCheck()) score += w.check;
           const toFile = uci.charCodeAt(2) - 97, toRank = +uci[3] - 1;
-          score += Math.max(0, 2 - Math.max(Math.abs(toFile - 3.5), Math.abs(toRank - 3.5)));
+          score += w.central * Math.max(0, 1 - Math.max(Math.abs(toFile - 3.5), Math.abs(toRank - 3.5)) / 3.5);
         }
       } catch (_) { /* skip scoring this candidate */ }
       const cp = l.mate != null ? (l.mate > 0 ? 10000 : -10000) : l.cp;
       if (bestCp != null && cp != null) {
         const loss = bestCp - cp;
-        score += loss <= 50 ? 2 : loss <= 120 ? 1 : -1;
+        score += loss <= w.lossCloseCp ? w.lossClose : loss <= w.lossMidCp ? w.lossMid : w.lossFar;
       }
       if (score > topScore) { topScore = score; top = uci; }
     }
     return top;
   }
   function naturalMoveFor(fen) {
+    const style = settings.naturalStyle || 'popular';
+    if (style !== 'popular') return heuristicNatural(fen, style);
     fetchNatural(fen);
     const cached = natCache.get(fen);
     if (cached) {
@@ -1704,7 +1725,7 @@
       const uci = sorted[0].uci || (sorted[0].san ? sanToUci(sorted[0].san) : '');
       if (uci) return uci;
     }
-    return heuristicNatural(fen);
+    return heuristicNatural(fen, 'popular');
   }
 
   let review = null;
@@ -2205,7 +2226,7 @@
     }
     if (engineBusy()) { liveWaiting = true; return; } // a review/hover search is running; we resume after it
     chrome.runtime
-      .sendMessage({ type: 'analyze', reqId, fen: pos.fen, depth: settings.depth, multipv: Math.max(2, settings.multipv || 1) })
+      .sendMessage({ type: 'analyze', reqId, fen: pos.fen, depth: settings.depth, multipv: liveMultipv() })
       .catch(() => {});
   }
 

@@ -69,6 +69,7 @@
   .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
   .row label.name { font-size: 14px; font-weight: 600; color: var(--color-text-bolder); cursor: pointer; }
   .row label.name .sub { font-size: 11px; font-weight: 600; color: var(--color-text-subtle); }
+  .sfa-note { font-size: 11px; color: var(--color-text-subtle); margin: -4px 0 8px; line-height: 1.4; }
 
   /* .cc-switch-component */
   .switch { position: relative; width: 24px; height: 12px; flex: none; }
@@ -176,6 +177,16 @@
       <label class="name" for="naturalArrow">Natural Move Arrow <span class="sub">(cyan)</span></label>
       <div class="switch"><input type="checkbox" id="naturalArrow"><label for="naturalArrow"><span></span></label></div>
     </div>
+    <div class="row">
+      <label class="name" for="naturalStyle">Natural Move Style</label>
+      <div class="select"><select id="naturalStyle">
+        <option value="popular">Most Popular (real player data)</option>
+        <option value="positional">Positional &amp; Solid (Magnus-ish)</option>
+        <option value="aggressive">Aggressive &amp; Attacking (Hikaru-ish)</option>
+        <option value="sharp">Sharp &amp; Theoretical (Levy-ish)</option>
+      </select></div>
+    </div>
+    <p class="sfa-note">A stylistic leaning for the cyan arrow, not a replica of any specific player's actual games.</p>
   </div>
 
   <div class="sec">
