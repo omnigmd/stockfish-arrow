@@ -11,7 +11,7 @@
   const OPENINGS = globalThis.SFA_OPENINGS || {};
   const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
   const DEFAULTS = {
-    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true, opponentScouting: true,
+    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true, opponentScouting: true, moveTiming: true,
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
@@ -219,6 +219,35 @@
     const b = bEl && bEl.textContent.trim().replace(/\s+/g, ' ');
     if (!w && !b) return null;
     return { w: w || null, b: b || null };
+  }
+  // ---------------------------------------------------------------- move timing advisor
+  // Purely informational: tells you whether the engine's top choice has settled down or is still
+  // shifting between candidates, so you know whether more thinking time is likely to change
+  // anything. It never touches the board or the clock — it only answers "is now a good moment
+  // to commit", not "which move" (that's the existing arrow/line display) and never plays one.
+  let timingState = { fen: null, uci: null, holdDepth: 0, flips: 0, samples: 0 };
+  function trackMoveTiming(fen, depth, uci) {
+    if (timingState.fen !== fen) timingState = { fen, uci: null, holdDepth: 0, flips: 0, samples: 0 };
+    timingState.samples++;
+    if (uci !== timingState.uci) {
+      if (timingState.uci !== null && depth >= 8) timingState.flips++;
+      timingState.uci = uci;
+      timingState.holdDepth = depth;
+    }
+  }
+  function moveTimingVerdict() {
+    if (settings.moveTiming === false) return null;
+    if (!pos || myColorGuess() !== pos.stm) return null; // only meaningful on your own move
+    const best = lines[1];
+    if (!best || !best.pv || !best.pv[0] || timingState.fen !== pos.fen) return null;
+    const depth = best.depth;
+    // need at least a couple of readings before the current move's "hold time" means anything —
+    // otherwise a single first report at high depth looks indistinguishable from a just-changed move
+    if (depth < 10 || timingState.samples < 2) return null;
+    const held = depth - timingState.holdDepth; // how many depth-steps the current top move has survived
+    if (timingState.flips === 0 && held >= 4 && depth >= 14) return 'settled';
+    if (timingState.flips >= 2 || (held < 2 && depth >= 16)) return 'shifting';
+    return null; // ambiguous either way — say nothing rather than guess
   }
   let lastOpponentSeen = '';
   let scoutCard = null;
@@ -1245,7 +1274,9 @@
     if (!pop.hidden) syncPop();
     const best = lines[1];
     const shown = settings.multipv || 1;
-    $d('.sfa-opts-depth').textContent = !settings.enabled ? 'Engine off' : `depth=${best ? best.depth : 0} | ${engineName}`;
+    const timing = best ? moveTimingVerdict() : null;
+    const timingTxt = timing === 'settled' ? ' · ✅ good time to move' : timing === 'shifting' ? ' · 🤔 still shifting — worth more time' : '';
+    $d('.sfa-opts-depth').textContent = !settings.enabled ? 'Engine off' : `depth=${best ? best.depth : 0} | ${engineName}${timingTxt}`;
     dock.classList.toggle('sfa-off', !settings.enabled);
 
     // blunder guard alert — shown above every tab, since it needs to be seen whatever you're looking at
@@ -2502,6 +2533,7 @@
       const old = lines[msg.multipv];
       if (old && msg.depth < old.depth) return;
       lines[msg.multipv] = { depth: msg.depth, cp: msg.cp, mate: msg.mate, pv: msg.pv };
+      if (msg.multipv === 1 && msg.pv && msg.pv[0]) trackMoveTiming(msg.fen, msg.depth, msg.pv[0]);
       if (msg.multipv === 1 && pendingGuard && (msg.depth >= 12 || searchDone)) judgeBlunderGuard();
       render();
     } else if (msg.type === 'engine-best') {

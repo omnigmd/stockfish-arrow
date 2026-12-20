@@ -353,6 +353,11 @@
       <div class="switch"><input type="checkbox" id="opponentScouting"><label for="opponentScouting"><span></span></label></div>
     </div>
     <p class="sfa-note">Reads the on-page username and, if you've reviewed a game against them before, shows your record, average accuracy, and most-seen opening against them. It depends on the site's own player-name markup and only covers games you've actually run through Game Review, so a rematch you never reviewed won't show up.</p>
+    <div class="row">
+      <label class="name" for="moveTiming">Move Timing Advisor<small>Shows whether the engine's top choice has settled or is still changing</small></label>
+      <div class="switch"><input type="checkbox" id="moveTiming"><label for="moveTiming"><span></span></label></div>
+    </div>
+    <p class="sfa-note">This only tells you whether more thinking time is likely to change the recommended move — "good time to move" once the top choice has held steady for a while, or "still shifting" if it keeps changing. It never picks a move for you and never touches the board or your clock.</p>
   </div>
 
   <div class="sec">
