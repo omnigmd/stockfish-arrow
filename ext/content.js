@@ -11,7 +11,7 @@
   const OPENINGS = globalThis.SFA_OPENINGS || {};
   const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
   const DEFAULTS = {
-    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular',
+    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true,
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
@@ -1442,6 +1442,51 @@
   let chimeKey = '';
   let flowKey = '';
 
+  // ---------------------------------------------------------------- win celebration
+  // Plays a bundled video full-screen the moment YOUR side delivers checkmate. Guarded so it
+  // fires once per finished game, and fails silently if the asset isn't there (a personal build
+  // can drop their own clip in at assets/win.mp4 — it's not part of the public download).
+  let winFiredKey = '';
+  function myColorGuess() {
+    if (settings.side === 'w' || settings.side === 'b') return settings.side;
+    return flipped ? 'b' : 'w';
+  }
+  function playWinVideo() {
+    if (document.getElementById('sfa-win-overlay')) return;
+    const overlay = document.createElement('div');
+    overlay.id = 'sfa-win-overlay';
+    const vid = document.createElement('video');
+    vid.src = chrome.runtime.getURL('assets/win.mp4');
+    vid.autoplay = true;
+    vid.controls = false;
+    vid.playsInline = true;
+    const close = document.createElement('button');
+    close.className = 'sfa-win-close';
+    close.textContent = '✕';
+    close.setAttribute('aria-label', 'Close');
+    const dismiss = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') dismiss(); };
+    close.addEventListener('click', dismiss);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) dismiss(); });
+    document.addEventListener('keydown', onKey);
+    vid.addEventListener('ended', dismiss);
+    vid.addEventListener('error', dismiss); // asset missing on this build — fail quietly, no broken-video box
+    overlay.appendChild(vid);
+    overlay.appendChild(close);
+    document.body.appendChild(overlay);
+  }
+  function maybeCelebrateWin(fen) {
+    if (settings.winVideo === false) return;
+    if (winFiredKey === fen) return;
+    let g;
+    try { g = new Chess(fen); } catch (_) { return; }
+    if (!g.isCheckmate()) return;
+    const winner = g.turn() === 'w' ? 'b' : 'w'; // the side to move is the one just mated
+    if (winner !== myColorGuess()) return;
+    winFiredKey = fen;
+    playWinVideo();
+  }
+
   // ---------------------------------------------------------------- hint levels
   let revealed = false; // in "hint first" mode the move only shows after you ask for it
   const hintHidden = () => settings.hintMode === 'hint' && !revealed;
@@ -2240,6 +2285,7 @@
     if (over) {
       chrome.runtime.sendMessage({ type: 'stop' }).catch(() => {});
       searchDone = true;
+      maybeCelebrateWin(pos.fen);
       render();
       return;
     }
