@@ -174,8 +174,12 @@
       <div class="switch"><input type="checkbox" id="threats"><label for="threats"><span></span></label></div>
     </div>
     <div class="row">
-      <label class="name" for="naturalArrow">Natural Move Arrow <span class="sub">(cyan)</span></label>
-      <div class="switch"><input type="checkbox" id="naturalArrow"><label for="naturalArrow"><span></span></label></div>
+      <label class="name" for="arrowMode">Arrow Shows</label>
+      <div class="select"><select id="arrowMode">
+        <option value="best">Best Move Only (engine)</option>
+        <option value="both">Best Move + Natural (cyan)</option>
+        <option value="natural">Natural Move Only (hide engine pick)</option>
+      </select></div>
     </div>
     <div class="row">
       <label class="name" for="naturalStyle">Natural Move Style</label>
@@ -186,7 +190,7 @@
         <option value="sharp">Sharp &amp; Theoretical (Levy-ish)</option>
       </select></div>
     </div>
-    <p class="sfa-note">A stylistic leaning for the cyan arrow, not a replica of any specific player's actual games.</p>
+    <p class="sfa-note">The style only reweights the engine's own candidate moves — it's a stylistic leaning, not a replica of any specific player's actual games.</p>
   </div>
 
   <div class="sec">

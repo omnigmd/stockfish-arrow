@@ -11,7 +11,7 @@
   const OPENINGS = globalThis.SFA_OPENINGS || {};
   const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
   const DEFAULTS = {
-    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, naturalArrow: true, naturalStyle: 'popular',
+    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular',
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
@@ -1322,7 +1322,8 @@
   // panel displays, since there's no Explorer data to fall back on for those styles.
   function liveMultipv() {
     const base = Math.max(2, settings.multipv || 1);
-    if (settings.naturalArrow !== false && settings.naturalStyle && settings.naturalStyle !== 'popular') return Math.max(base, 4);
+    const mode = settings.arrowMode || 'both';
+    if (mode !== 'best' && settings.naturalStyle && settings.naturalStyle !== 'popular') return Math.max(base, 4);
     return base;
   }
   function resumeLive() {
@@ -2088,41 +2089,59 @@
     if (!hov.sq) fxLayer.innerHTML = '';
     // hint first: only outline the piece to move
     if (hintHidden()) {
-      const bm = lines[1] && lines[1].pv[0];
+      const hintMode = settings.arrowMode || 'both';
+      const hintBest = lines[1] && lines[1].pv[0];
+      const hintNat = hintMode === 'natural' && hintBest ? naturalMoveFor(pos.fen) : null;
+      const bm = hintNat || hintBest;
       setArrows([]);
       renderHints(bm, null, true);
-      setPieceGlow(bm ? bm.slice(0, 2) : null, CLASS_COLOR.best, null);
+      setPieceGlow(bm ? bm.slice(0, 2) : null, hintNat ? '#1fe8e8' : CLASS_COLOR.best, null);
       if (settings.showEval) renderDock();
       return;
     }
+    // Arrow mode decides what fills the "primary" slot: the engine's own top line ('best', the
+    // classic view), the engine's line plus a secondary cyan natural-move suggestion ('both', the
+    // default since v7.10), or the natural/style pick alone, drawn with full primary weight and no
+    // engine line in sight at all ('natural') — for someone who'd rather just see the realistic
+    // move than be shown the computer-optimal one every time.
+    const mode = settings.arrowMode || 'both';
+    const engineBest = lines[1] && lines[1].pv[0];
+    const nat = mode !== 'best' && engineBest ? naturalMoveFor(pos.fen) : null;
     const list = [];
-    for (let k = settings.multipv || 1; k >= 1; k--) {
-      const l = lines[k];
-      if (k === 1 && settings.threats !== false) {
-        const tu = expl && expl.threat && cls ? expl.threat : threat && threat.fen === pos.fen ? threat.uci : null;
-        if (tu) list.push({ uci: tu, color: THREAT_COLOR, opacity: 0.75, width: 10, threat: true });
+    const pushThreat = () => {
+      if (settings.threats === false) return;
+      const tu = expl && expl.threat && cls ? expl.threat : threat && threat.fen === pos.fen ? threat.uci : null;
+      if (tu) list.push({ uci: tu, color: THREAT_COLOR, opacity: 0.75, width: 10, threat: true });
+    };
+    if (mode === 'natural' && nat) {
+      pushThreat();
+      list.push({ uci: nat, color: '#1fe8e8', opacity: 0.95, width: 17, best: true, rank: 1, natural: true });
+    } else {
+      for (let k = settings.multipv || 1; k >= 1; k--) {
+        const l = lines[k];
+        if (k === 1) pushThreat();
+        if (!l || !l.pv[0]) continue;
+        const best = k === 1;
+        list.push({
+          uci: l.pv[0],
+          color: best ? bestColorFor(cls) : (PALETTES[settings.arrowTheme] || [0].concat(ARROW_ALT))[k - 1],
+          opacity: best ? 0.95 : 0.7,
+          width: best ? 17 : 12,
+          best,
+          rank: k,
+        });
       }
-      if (!l || !l.pv[0]) continue;
-      const best = k === 1;
-      list.push({
-        uci: l.pv[0],
-        color: best ? bestColorFor(cls) : (PALETTES[settings.arrowTheme] || [0].concat(ARROW_ALT))[k - 1],
-        opacity: best ? 0.95 : 0.7,
-        width: best ? 17 : 12,
-        best,
-        rank: k,
-      });
+      if (mode === 'both' && nat && nat !== engineBest) list.push({ uci: nat, color: '#1fe8e8', opacity: 0.9, width: 13, natural: true });
     }
     if (view === 'explorer' && explorerPreview) list.push({ uci: explorerPreview, color: '#4a90d9', opacity: 0.85, width: 14, explorer: true });
-    if (settings.naturalArrow !== false && lines[1] && lines[1].pv[0]) {
-      const nat = naturalMoveFor(pos.fen);
-      if (nat && nat !== lines[1].pv[0]) list.push({ uci: nat, color: '#1fe8e8', opacity: 0.9, width: 13, natural: true });
-    }
     setArrows(list);
-    renderHints(lines[1] && lines[1].pv[0], cls);
-    const bm = lines[1] && lines[1].pv[0];
+    const usingNatural = mode === 'natural' && !!nat;
+    const bm = usingNatural ? nat : engineBest;
+    const effectiveCls = usingNatural ? null : cls; // a quality badge (Brilliant!, Great) only ever describes the engine's own line
+    const primaryColor = usingNatural ? '#1fe8e8' : bestColorFor(effectiveCls);
+    renderHints(bm, effectiveCls);
     if (settings.fxOutline === false) setPieceGlow(null);
-    else setPieceGlow(bm ? bm.slice(0, 2) : null, bestColorFor(cls), bm && pieceElAt(bm.slice(2, 4)) ? bm.slice(2, 4) : null);
+    else setPieceGlow(bm ? bm.slice(0, 2) : null, primaryColor, bm && pieceElAt(bm.slice(2, 4)) ? bm.slice(2, 4) : null);
     // a short pulse of light travels the best-move arrow once per new suggestion, so the line
     // reads as a living hint rather than a static mark — not on every render, just when it changes
     const fk = (bm || '') + '|' + flipped;
@@ -2132,7 +2151,7 @@
       const df = Math.abs(FILES.indexOf(bm[0]) - FILES.indexOf(bm[2])), dr = Math.abs(+bm[1] - +bm[3]);
       const knight = (df === 1 && dr === 2) || (df === 2 && dr === 1);
       const path = knight ? [a, Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? [b[0], a[1]] : [a[0], b[1]], b] : [a, b];
-      VFX.arrowFlow(path, bestColorFor(cls));
+      VFX.arrowFlow(path, primaryColor);
     } else if (!bm) flowKey = '';
     if (settings.showEval) renderDock();
   }

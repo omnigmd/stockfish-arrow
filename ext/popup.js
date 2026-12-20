@@ -1,11 +1,11 @@
 // Stockfish Arrow v7.2 — popup (styled like Chess.com's settings, follows your Chess.com theme)
 const DEFAULTS = {
-  enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, naturalArrow: true, naturalStyle: 'popular',
+  enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular',
   hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
   arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
 };
-const SWITCHES = ['enabled', 'showEval', 'explain', 'threats', 'naturalArrow', 'hover', 'trainer', 'sounds', 'fxComet', 'fxSparkles', 'fxGhost', 'fxOutline', 'fxBoard', 'fxSound'];
-const SELECTS = { multipv: Number, side: String, hintMode: String, reviewDepth: Number, arrowTheme: String, panelTheme: String, naturalStyle: String };
+const SWITCHES = ['enabled', 'showEval', 'explain', 'threats', 'hover', 'trainer', 'sounds', 'fxComet', 'fxSparkles', 'fxGhost', 'fxOutline', 'fxBoard', 'fxSound'];
+const SELECTS = { multipv: Number, side: String, hintMode: String, reviewDepth: Number, arrowTheme: String, panelTheme: String, naturalStyle: String, arrowMode: String };
 const $ = (id) => document.getElementById(id);
 const save = (o) => chrome.storage.sync.set(o);
 
