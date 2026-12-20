@@ -11,7 +11,7 @@
   const OPENINGS = globalThis.SFA_OPENINGS || {};
   const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
   const DEFAULTS = {
-    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true,
+    enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true,
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
@@ -212,6 +212,15 @@
       return 'normal';
     } catch (_) { return null; }
   }
+  // ---------------------------------------------------------------- blunder guard
+  // Live games only get mistake feedback at the end, in Game Review — this surfaces it the moment
+  // the post-move search comes back, loud enough to actually notice mid-game. It can only react
+  // after your move has already been made (the site, not this extension, owns the board and the
+  // move is already sent the instant you drop the piece) — it does not and cannot block a move
+  // before it happens.
+  let pendingGuard = null; // {moverColor, preWin, fenBefore, bestPv} set right after your move, cleared once judged
+  let blunderAlert = null; // {lossPct, bestSan, playedSan} while the alert banner is showing
+  const BLUNDER_GUARD_LOSS = 20; // percentage points of win-chance lost to count as a guard-worthy blunder
   let clockHist = null; // last clock reading {w,b,t}, to measure time spent on the move just played
   let clockNote = '';
   const CLOCK_SLOW_SIMPLE = 25; // seconds: flag spending this long in a near-forced/simple position
@@ -807,6 +816,7 @@
   dock.id = 'sfa-dock';
   dock.innerHTML = `
     <div class="sfa-hd"><span class="sfa-hd-ic">${ICON}</span><h1 class="sfa-hd-title">Stockfish Arrow</h1></div>
+    <div class="sfa-bg-alert" hidden></div>
     <div class="sfa-tabs"><button type="button" class="sfa-tab sfa-on" data-v="analysis">Analysis</button><button type="button" class="sfa-tab" data-v="review">Review</button><button type="button" class="sfa-tab" data-v="explorer">Explorer</button><button type="button" class="sfa-tab" data-v="coach">Coach</button></div>
     <div class="sfa-coach"></div>
     <div class="sfa-explorer">
@@ -1184,6 +1194,13 @@
     $d('.sfa-opts-depth').textContent = !settings.enabled ? 'Engine off' : `depth=${best ? best.depth : 0} | ${engineName}`;
     dock.classList.toggle('sfa-off', !settings.enabled);
 
+    // blunder guard alert — shown above every tab, since it needs to be seen whatever you're looking at
+    const ba = $d('.sfa-bg-alert');
+    if (blunderAlert) {
+      ba.hidden = false;
+      ba.innerHTML = `<div><b>⚠ Blunder — lost ${blunderAlert.lossPct}% win chance</b><span>You played <em>${esc(blunderAlert.playedSan)}</em>; ${esc(blunderAlert.bestSan)} kept your position.</span></div><button type="button" class="sfa-bg-x" data-act="bgdismiss" aria-label="Dismiss">✕</button>`;
+    } else if (!ba.hidden) { ba.hidden = true; ba.innerHTML = ''; }
+
     // engine lines
     const box = $d('.sfa-lines');
     let html;
@@ -1312,6 +1329,26 @@
     } catch (_) {}
     return null;
   }
+  // Judges the move you just made, the instant the post-move search is deep enough to trust —
+  // this can only ever run after the move has already gone to the board (and the opponent/server),
+  // since the site owns the board; it's a fast "you should know right now" alert, not a block.
+  let blunderDismiss = 0;
+  function judgeBlunderGuard() {
+    const g = pendingGuard;
+    pendingGuard = null;
+    if (!g || !lines[1] || !pos) return;
+    const postWinForMover = 100 - stmWin(lines[1]);
+    const lossPct = g.preWin - postWinForMover;
+    if (lossPct < BLUNDER_GUARD_LOSS) return;
+    const playedSan = playedBetween(g.fenBefore, pos.fen);
+    const bestSan = uciToSan(g.fenBefore, g.bestPv);
+    if (!playedSan || playedSan === bestSan) return; // same move as best — not actually a blunder
+    blunderAlert = { lossPct: Math.round(lossPct), bestSan, playedSan };
+    chime('blunder');
+    clearTimeout(blunderDismiss);
+    blunderDismiss = setTimeout(() => { blunderAlert = null; render(); }, 9000);
+    render();
+  }
   function trackRepertoire() {
     if (!pos || pos.fen === lastPosFen) return;
     const prev = lastPosFen;
@@ -1352,6 +1389,7 @@
   dock.addEventListener('click', (e) => {
     const b = e.target.closest('[data-rep]');
     if (b && pos) { e.stopPropagation(); saveRep(b.dataset.rep); }
+    if (e.target.closest('[data-act="bgdismiss"]')) { e.stopPropagation(); clearTimeout(blunderDismiss); blunderAlert = null; renderDock(); }
   });
 
   // ================================================================ v6 features
@@ -2401,6 +2439,7 @@
       const old = lines[msg.multipv];
       if (old && msg.depth < old.depth) return;
       lines[msg.multipv] = { depth: msg.depth, cp: msg.cp, mate: msg.mate, pv: msg.pv };
+      if (msg.multipv === 1 && pendingGuard && (msg.depth >= 12 || searchDone)) judgeBlunderGuard();
       render();
     } else if (msg.type === 'engine-best') {
       searchDone = true;
@@ -2459,6 +2498,16 @@
     const prevPos = pos;
     if (prevPos) trackClock(prevPos.fen, prevPos.stm === 'w' ? 'w' : 'b');
     else { clockNote = ''; const c = readClocks(); clockHist = c ? { ...c, t: Date.now() } : null; }
+    // blunder guard: before we throw away this position's analysis, remember the win% it had for
+    // whoever is about to move, so once the post-move search comes back we can tell how much of
+    // it they just gave away. Only arms when it was actually my move, and only when the engine
+    // had already found a line here (so we have something real to compare against).
+    if (prevPos && settings.blunderGuard !== false && prevPos.stm === myColorGuess() && lines[1] && lines[1].pv && lines[1].pv[0]) {
+      pendingGuard = { moverColor: prevPos.stm, preWin: stmWin(lines[1]), fenBefore: prevPos.fen, bestPv: lines[1].pv[0] };
+    } else {
+      pendingGuard = null;
+    }
+    blunderAlert = null;
     pos = next;
     dock.dataset.fen = pos.fen;
     if (!flipChanged) try { boardFx(prevPos, next); } catch (_) {}

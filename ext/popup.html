@@ -343,6 +343,11 @@
       <div class="switch"><input type="checkbox" id="clockAwareness"><label for="clockAwareness"><span></span></label></div>
     </div>
     <p class="sfa-note">Reads the on-page clock and compares how long each move took to a rough read of the position (legal-move count, whether you're in check) — no extra engine calls. It's a heuristic and depends on the site's own clock markup, so it can occasionally miss a reading rather than guess.</p>
+    <div class="row">
+      <label class="name" for="blunderGuard">Blunder Guard<small>Loud alert the instant a move you made turns out to be a blunder</small></label>
+      <div class="switch"><input type="checkbox" id="blunderGuard"><label for="blunderGuard"><span></span></label></div>
+    </div>
+    <p class="sfa-note">This can only react after your move has already gone to the board — a browser extension can't stop a move before it reaches the game, only flag it the moment the engine confirms it was bad (usually a second or two later).</p>
   </div>
 
   <div class="sec">
