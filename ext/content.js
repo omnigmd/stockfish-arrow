@@ -76,6 +76,24 @@
   const ALL_OPENINGS = globalThis.SFA_ALL_OPENINGS || [];
   const ALL_OPENINGS_BY_NAME = {};
   for (const o of ALL_OPENINGS) ALL_OPENINGS_BY_NAME[o.name.toLowerCase()] = o;
+  // Chess.com's own ECO-volume categories, for the "Openings" browse page — grouped the way
+  // chess.com/openings groups its own library, from the same A-E ECO volumes everyone uses.
+  const ECO_VOL_LABEL = { A: 'Flank Openings', B: 'Semi-Open Games', C: 'Open Games', D: 'Closed Games & Semi-Closed Games', E: 'Indian Defenses' };
+  // "Main" openings for browsing: the named families (no colon in the name = not a sub-variation),
+  // deduped so each family shows once. The full ~3,300-entry list (variations included) stays
+  // searchable by name or ECO code even though it isn't all shown in the browse grid.
+  const MAIN_OPENINGS = (() => {
+    const seen = new Set(), out = [];
+    for (const o of ALL_OPENINGS) {
+      if (o.name.includes(':') || seen.has(o.name)) continue;
+      seen.add(o.name);
+      out.push(o);
+    }
+    out.sort((a, b) => a.name.localeCompare(b.name));
+    const byVol = { A: [], B: [], C: [], D: [], E: [] };
+    for (const o of out) { const v = o.eco[0]; if (byVol[v]) byVol[v].push(o); }
+    return byVol;
+  })();
   function resolveRegionOpening(region) {
     if (!region) return null;
     const key = region.trim();
@@ -986,17 +1004,23 @@
   const ICON_GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.6 2.5l.5 2.3c.6.2 1.2.5 1.7.9l2.2-.8 1.6 2.8-1.8 1.5c.1.6.1 1.3 0 1.9l1.8 1.5-1.6 2.8-2.2-.8c-.5.4-1.1.7-1.7.9l-.5 2.3h-3.2l-.5-2.3c-.6-.2-1.2-.5-1.7-.9l-2.2.8-1.6-2.8 1.8-1.5c-.1-.6-.1-1.3 0-1.9L4.4 7.7 6 4.9l2.2.8c.5-.4 1.1-.7 1.7-.9l.5-2.3h3.2zM12 9a3 3 0 100 6 3 3 0 000-6z" transform="translate(0 1.5)"/></svg>';
   const ICON_CARET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.5 9.5h11L12 16z"/></svg>';
   const ICON_BOOK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5c3.2-.8 6-.3 8 1.4v12.6c-2-1.6-4.8-2.1-8-1.3V5.5zm18 0c-3.2-.8-6-.3-8 1.4v12.6c2-1.6 4.8-2.1 8-1.3V5.5z"/></svg>';
+  const ICON_SEARCH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.5 3a7.5 7.5 0 015.9 12.1l4.75 4.75-1.4 1.4-4.75-4.75A7.5 7.5 0 1110.5 3zm0 2a5.5 5.5 0 100 11 5.5 5.5 0 000-11z"/></svg>';
+  const ICON_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.5 4.5L8 12l7.5 7.5 1.4-1.4L10.8 12l6.1-6.1z"/></svg>';
 
   const dock = document.createElement('div');
   dock.id = 'sfa-dock';
   dock.innerHTML = `
     <div class="sfa-hd"><span class="sfa-hd-ic">${ICON}</span><h1 class="sfa-hd-title">Stockfish Arrow</h1></div>
     <div class="sfa-bg-alert" hidden></div>
-    <div class="sfa-tabs"><button type="button" class="sfa-tab sfa-on" data-v="analysis">Analysis</button><button type="button" class="sfa-tab" data-v="review">Review</button><button type="button" class="sfa-tab" data-v="explorer">Explorer</button><button type="button" class="sfa-tab" data-v="coach">Coach</button></div>
+    <div class="sfa-tabs"><button type="button" class="sfa-tab sfa-on" data-v="analysis">Analysis</button><button type="button" class="sfa-tab" data-v="review">Review</button><button type="button" class="sfa-tab" data-v="explorer">Explorer</button><button type="button" class="sfa-tab" data-v="openings">Openings</button><button type="button" class="sfa-tab" data-v="coach">Coach</button></div>
     <div class="sfa-coach"></div>
     <div class="sfa-explorer">
       <div class="sfa-exp-db"><button type="button" class="sfa-on" data-db="masters">Masters</button><button type="button" data-db="lichess">Lichess</button></div>
       <div class="sfa-exp-body"></div>
+    </div>
+    <div class="sfa-openings">
+      <div class="sfa-op-search"><span class="sfa-op-search-ic">${ICON_SEARCH}</span><input type="text" class="sfa-op-q" placeholder="Search openings by name or ECO (e.g. Sicilian, B20)" autocomplete="off"></div>
+      <div class="sfa-op-body"></div>
     </div>
     <div class="sfa-opts">
       <div class="sfa-opts-left">
@@ -1058,11 +1082,14 @@
   $d('.sfa-tabs').addEventListener('click', (e) => {
     const t = e.target.closest('.sfa-tab');
     if (!t) return;
+    if (view === 'openings' && t.dataset.v !== 'openings' && lp.opening) { lpReset(); render(); }
     view = t.dataset.v;
     dock.classList.toggle('sfa-view-coach', view === 'coach');
     dock.classList.toggle('sfa-view-explorer', view === 'explorer');
+    dock.classList.toggle('sfa-view-openings', view === 'openings');
     if (view === 'coach') openCoach();
     if (view === 'explorer') { explorerPreview = null; renderExplorer(true); }
+    if (view === 'openings') renderOpenings();
     for (const b of dock.querySelectorAll('.sfa-tab')) b.classList.toggle('sfa-on', b.dataset.v === view);
     if (!dock.contains(rvBox)) dock.insertBefore(rvBox, pop);
     renderReview();
@@ -1089,11 +1116,45 @@
     if (!b) return;
     if (b.dataset.act === 'reveal') return reveal();
     const v = b.dataset.lp;
+    if (v) { lp.manual = false; lp.opening = null; } // hand back from a running opening demo, if any
     if (v === 'first') lpStep(0);
     else if (v === 'prev') lpStep(lp.k - 1);
     else if (v === 'next') lpStep(lp.k + 1);
     else if (v === 'last') lpStep(99);
     else if (v === 'play') lpToggle();
+  });
+
+  // ---------------------------------------------------------------- Openings page
+  // Styled and laid out like Chess.com's own openings library (chess.com/openings): a search box,
+  // ECO-volume categories (A-E) when browsing, and a detail view with the opening's move list and
+  // a "Play This Opening" button that steps the board through it the same way "Play the line"
+  // already does for engine lines — ghost pieces + fading arrows over the real board, move by move.
+  let opQuery = '', opSelected = null, opCatOpen = 'B', opSearchResults = [];
+  $d('.sfa-op-q').addEventListener('input', (e) => { opQuery = e.target.value; renderOpenings(); });
+  $d('.sfa-openings').addEventListener('click', (e) => {
+    const back = e.target.closest('[data-act="op-back"]');
+    if (back) { opSelected = null; if (lp.opening) { lpReset(); render(); } renderOpenings(); return; }
+    const card = e.target.closest('[data-op-i]');
+    if (card) {
+      const src = card.dataset.opSrc === 'q' ? opSearchResults : MAIN_OPENINGS[card.dataset.opVol];
+      opSelected = src && src[+card.dataset.opI];
+      if (opSelected) renderOpenings();
+      return;
+    }
+    const cat = e.target.closest('[data-op-cat]');
+    if (cat) { opCatOpen = opCatOpen === cat.dataset.opCat ? null : cat.dataset.opCat; renderOpenings(); return; }
+    const lpBtn = e.target.closest('[data-lp]');
+    if (lpBtn && opSelected) {
+      const v = lpBtn.dataset.lp;
+      if (v === 'play') { lp.opening === opSelected ? lpToggle() : lpStartOpening(opSelected); }
+      else if (lp.opening === opSelected) {
+        if (v === 'first') lpStep(0);
+        else if (v === 'prev') lpStep(lp.k - 1);
+        else if (v === 'next') lpStep(lp.k + 1);
+        else if (v === 'last') lpStep(99);
+      }
+      renderOpenings();
+    }
   });
 
   // engine lines: the ▾ button on each line expands it, like Chess.com
@@ -1359,6 +1420,71 @@
     coachFrame.contentWindow.postMessage({ sfaCoach: 'context', ctx: { fen: pos.fen, lines: JSON.parse(JSON.stringify(lines)), opening, source: location.hostname } }, '*');
   }
 
+  // ---------------------------------------------------------------- Openings page
+  function sanPairsHtml(moves, activeIdx) {
+    let html = '';
+    for (let i = 0; i < moves.length; i += 2) {
+      const num = i / 2 + 1, w = moves[i], b = moves[i + 1];
+      html += `<span class="sfa-op-pair"><b>${num}.</b> <span class="sfa-op-mv${activeIdx === i ? ' sfa-op-mv-on' : ''}">${esc(w)}</span>` +
+        (b != null ? ` <span class="sfa-op-mv${activeIdx === i + 1 ? ' sfa-op-mv-on' : ''}">${esc(b)}</span>` : '') + `</span>`;
+    }
+    return html;
+  }
+  function opCard(o, i, src, vol) {
+    return `<button type="button" class="sfa-op-card" data-op-i="${i}" data-op-src="${src}"${vol ? ` data-op-vol="${vol}"` : ''}>` +
+      `<span class="sfa-op-card-eco">${esc(o.eco)}</span><span class="sfa-op-card-name">${esc(o.name)}</span>` +
+      `<span class="sfa-op-card-mv">${esc(o.moves.slice(0, 4).join(' '))}${o.moves.length > 4 ? '…' : ''}</span></button>`;
+  }
+  function openingsHtml() {
+    if (opSelected) {
+      const o = opSelected;
+      const playing = lp.opening === o;
+      const atStart = !playing || !lp.k;
+      const n = o.moves.length;
+      const mvTxt = playing ? `${lp.k} / ${n}` : `Play This Opening (${n} move${n === 1 ? '' : 's'})`;
+      return `<div class="sfa-op-detail">` +
+        `<div class="sfa-op-dhead"><button type="button" class="sfa-op-back" data-act="op-back">${ICON_BACK}</button>` +
+        `<div><h2>${esc(o.name)}</h2><span class="sfa-op-eco-badge">${esc(o.eco)}</span></div></div>` +
+        `<div class="sfa-op-moves">${sanPairsHtml(o.moves, playing ? lp.k - 1 : -1)}</div>` +
+        `<div class="sfa-lp sfa-op-lp">` +
+        `<button type="button" data-lp="first" title="Back to the start" ${atStart ? 'disabled' : ''}>⏮</button>` +
+        `<button type="button" data-lp="prev" title="Previous move" ${atStart ? 'disabled' : ''}>◀</button>` +
+        `<button type="button" data-lp="play" class="sfa-lp-play" title="Play This Opening">${playing && lp.timer ? '❚❚' : '▶'}</button>` +
+        `<button type="button" data-lp="next" title="Next move" ${playing && lp.k >= n ? 'disabled' : ''}>▶▏</button>` +
+        `<button type="button" data-lp="last" title="End of line" ${playing && lp.k >= n ? 'disabled' : ''}>⏭</button>` +
+        `<span class="sfa-lp-k">${mvTxt}</span></div>` +
+        (playing ? '' : `<p class="sfa-op-hint">Plays the moves out on the board for you, one at a time — ghosted pieces and arrows, just like the line player on the Analysis tab.</p>`) +
+        `</div>`;
+    }
+    const q = opQuery.trim();
+    if (q) {
+      const ql = q.toLowerCase();
+      const ecoMode = /^[a-e]\d{0,2}$/i.test(ql);
+      const out = [];
+      for (const o of ALL_OPENINGS) {
+        if (ecoMode ? o.eco.toLowerCase().startsWith(ql) : o.name.toLowerCase().includes(ql)) { out.push(o); if (out.length >= 100) break; }
+      }
+      opSearchResults = out;
+      return `<div class="sfa-op-results">` + (out.length
+        ? out.map((o, i) => opCard(o, i, 'q')).join('')
+        : `<div class="sfa-exp-empty">No openings match "${esc(q)}".</div>`) + `</div>`;
+    }
+    let html = '<div class="sfa-op-cats">';
+    for (const vol of ['A', 'B', 'C', 'D', 'E']) {
+      const list = MAIN_OPENINGS[vol] || [];
+      const open = opCatOpen === vol;
+      html += `<div class="sfa-op-cat${open ? ' sfa-op-cat-open' : ''}"><button type="button" class="sfa-op-cat-hd" data-op-cat="${vol}">` +
+        `<span class="sfa-op-cat-vol">${vol}</span><span class="sfa-op-cat-label">${esc(ECO_VOL_LABEL[vol])}</span><span class="sfa-op-cat-n">${list.length}</span>${ICON_CARET}</button>` +
+        (open ? `<div class="sfa-op-grid">${list.map((o, i) => opCard(o, i, 'vol', vol)).join('')}</div>` : '') + `</div>`;
+    }
+    html += '</div>';
+    return html;
+  }
+  function renderOpenings() {
+    $d('.sfa-op-body').innerHTML = openingsHtml();
+    $d('.sfa-op-search').style.display = opSelected ? 'none' : '';
+  }
+
   function renderDock() {
     postCoach(false);
     sw.checked = !!settings.enabled;
@@ -1448,6 +1574,7 @@
     if (xh !== extraSig) { $d('.sfa-extra').innerHTML = xh; extraSig = xh; }
     $d('.sfa-extra').style.display = xh ? '' : 'none';
     if (view === 'review') renderReview();
+    if (view === 'openings') renderOpenings();
   }
 
   // ================================================================ v7 features
@@ -1801,18 +1928,18 @@
   // ---------------------------------------------------------------- line player
   // Steps through the engine's best line on the board: arrows for each move, ghosts of the moved
   // pieces where they land, and the pieces that left their squares faded out.
-  const lp = { fen: '', pv: [], k: 0, timer: 0 };
-  function lpReset() { clearInterval(lp.timer); lp.timer = 0; lp.k = 0; lp.fen = ''; lp.pv = []; dimSquares = []; }
+  const lp = { fen: '', pv: [], k: 0, timer: 0, manual: false, opening: null };
+  function lpReset() { clearInterval(lp.timer); lp.timer = 0; lp.k = 0; lp.fen = ''; lp.pv = []; lp.manual = false; lp.opening = null; dimSquares = []; }
   function lpStep(to) {
     if (!pos) return;
-    if (!lp.k || lp.fen !== pos.fen) {
+    if (!lp.manual && (!lp.k || lp.fen !== pos.fen)) {
       const l = lines[1];
       if (!l || !l.pv || !l.pv.length) return;
       lp.fen = pos.fen;
       lp.pv = l.pv.slice(0, 16);
     }
     lp.k = Math.max(0, Math.min(lp.pv.length, to));
-    if (!lp.k) lpReset();
+    if (!lp.k && !lp.manual) lpReset();
     render();
   }
   function lpToggle() {
@@ -1822,6 +1949,34 @@
       if (!lp.pv.length || lp.k >= lp.pv.length) { clearInterval(lp.timer); lp.timer = 0; renderDock(); return; }
       lpStep(lp.k + 1);
     }, 1000);
+    renderDock();
+  }
+  // "Play This Opening" (Openings tab): same ghost/arrow walkthrough as the engine line player,
+  // seeded from the opening's own move list (replayed from the start position) instead of a PV,
+  // and anchored to whatever's actually on the board right now — it only animates as far as the
+  // opening's moves are still legal from there (same graceful stop the engine line player already has).
+  function lpStartOpening(op) {
+    if (!pos) return;
+    const g = new Chess();
+    const uci = [];
+    for (const san of op.moves) {
+      let m;
+      try { m = g.move(san, { strict: false }); } catch (_) { m = null; }
+      if (!m) break;
+      uci.push(m.from + m.to + (m.promotion || ''));
+    }
+    if (!uci.length) return;
+    clearInterval(lp.timer);
+    lp.manual = true;
+    lp.opening = op;
+    lp.fen = pos.fen;
+    lp.pv = uci;
+    lp.k = 0;
+    lpStep(1);
+    lp.timer = setInterval(() => {
+      if (!lp.pv.length || lp.k >= lp.pv.length) { clearInterval(lp.timer); lp.timer = 0; renderDock(); return; }
+      lpStep(lp.k + 1);
+    }, 900);
     renderDock();
   }
   function lpRender() {
