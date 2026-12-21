@@ -80,6 +80,24 @@ $('bestColor').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b) save({ bestColor: b.dataset.c });
 });
+// "Activate on this page": only useful on a site that isn't already auto-matched (chess.com,
+// lichess.org, or anywhere already turned on this tab), so hide it there instead of offering a
+// button that would do nothing.
+(async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const url = (tab && tab.url) || '';
+  let host = '';
+  try { host = new URL(url).hostname; } catch (_) {}
+  const autoMatched = /(^|\.)lichess\.org$/.test(host) || /(^|\.)chess\.com$/.test(host);
+  const unsupportedPage = /^(chrome|edge|about|chrome-extension):/.test(url) || /chromewebstore\.google\.com|chrome\.google\.com\/webstore/.test(url);
+  if (autoMatched || unsupportedPage || !tab) { $('activateWrap').style.display = 'none'; return; }
+  $('activateBtn').addEventListener('click', async () => {
+    const res = await chrome.runtime.sendMessage({ type: 'activate-here', tabId: tab.id }).catch((e) => ({ ok: false, error: String(e) }));
+    if (res && res.ok) { $('activateMsg').textContent = 'Activated — look for the dock on the page.'; }
+    else $('activateMsg').textContent = 'Couldn’t activate here: ' + ((res && res.error) || 'unknown error');
+  });
+})();
+
 $('scanBtn').addEventListener('click', async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab) return;

@@ -4,12 +4,16 @@
 
 (() => {
   'use strict';
+  // Guard against running twice on one page -- happens if "Activate on this page" is used on a
+  // site that's already auto-matched, or clicked more than once.
+  if (window.__sfaInjected) return;
+  window.__sfaInjected = true;
 
   const Chess = globalThis.SFA_Chess;
   const Explain = globalThis.SFA_Explain;
   const Tactics = globalThis.SFA_Tactics;
   const OPENINGS = globalThis.SFA_OPENINGS || {};
-  const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
+  const SITE = location.hostname.includes('lichess') ? 'lichess' : /(^|\.)chess\.com$/.test(location.hostname) ? 'chesscom' : 'generic';
   const DEFAULTS = {
     enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true, opponentScouting: true, moveTiming: true,
     hintMode: 'full', hover: true, trainer: true, sounds: true, speakBlunders: false, reviewDepth: 12,
@@ -188,6 +192,7 @@
   // ---------------------------------------------------------------- board reading
   // The main board is the biggest visible one (Chess.com also shows small preview boards).
   function findBoard() {
+    if (SITE === 'generic') return findGenericBoard();
     const sel = SITE === 'lichess' ? 'cg-board' : 'wc-chess-board, chess-board, .board';
     let best = null, bestArea = 0;
     for (const b of document.querySelectorAll(sel)) {
@@ -197,6 +202,121 @@
       if (r.width > 120 && area > bestArea) { best = b; bestArea = area; }
     }
     return best;
+  }
+
+  // ---------------------------------------------------------------- generic board reader (any other site)
+  // Chess.com and Lichess get hand-matched readers above, keyed to their exact markup. Everywhere
+  // else, we never know the markup in advance, so instead of a site-specific selector we look for
+  // the one thing virtually every chess board shares: a cluster of piece images/elements whose own
+  // class, alt text or image URL names the piece ("wp", "white pawn", "bN.svg", a data-piece="bK"
+  // attribute, and so on) sitting inside a roughly-square container. If we can't find that signal,
+  // we correctly conclude the page has no chess board, rather than guessing from layout alone.
+  const PIECE_WORDS = { pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k' };
+  function genericPieceCode(el) {
+    const bits = [];
+    if (typeof el.className === 'string' && el.className) bits.push(el.className);
+    const alt = el.getAttribute && (el.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('data-piece') || el.getAttribute('data-figurine'));
+    if (alt) bits.push(alt);
+    if (el.tagName === 'IMG' && el.src) bits.push(el.src);
+    else { const bg = getComputedStyle(el).backgroundImage; if (bg && bg !== 'none') bits.push(bg); }
+    const text = bits.join(' ').toLowerCase();
+    if (!text) return null;
+    // short-code styles first: "wp", "piece-bn", "bK.png", data-piece="wP" -- most sites use one of these
+    let m = text.match(/(?:^|[^a-z])([wb])([pnbrqk])(?:[^a-z]|$)/);
+    if (m) return m[1] === 'w' ? m[2].toUpperCase() : m[2];
+    // spelled-out styles: "white pawn", "pawn-black", "wt_knight", "knight_blk"
+    for (const w in PIECE_WORDS) {
+      if (!text.includes(w)) continue;
+      const white = /\bwhite\b|\bwt\b|\blight\b/.test(text), black = /\bblack\b|\bblk\b|\bdark\b/.test(text);
+      if (white && !black) return PIECE_WORDS[w].toUpperCase();
+      if (black && !white) return PIECE_WORDS[w];
+    }
+    return null;
+  }
+  let genericBoardCache = null, genericScanAt = 0;
+  function scanForGenericBoard() {
+    const candidates = new Map(); // container element -> Set of matched piece-ish elements
+    const seen = new Set();
+    for (const el of document.querySelectorAll('img, [class], [style*="background"]')) {
+      if (seen.size > 4000) break; // bail out of pathologically large pages rather than hang
+      seen.add(el);
+      const r = el.getBoundingClientRect();
+      if (r.width < 8 || r.width > 220 || r.height < 8 || r.height > 220) continue;
+      if (!genericPieceCode(el)) continue;
+      let p = el.parentElement, hops = 0;
+      while (p && hops < 6) {
+        const pr = p.getBoundingClientRect();
+        if (pr.width > 120 && pr.width < 4000 && Math.abs(pr.width - pr.height) / pr.width < 0.25) {
+          if (!candidates.has(p)) candidates.set(p, new Set());
+          candidates.get(p).add(el);
+        }
+        p = p.parentElement; hops++;
+      }
+    }
+    let best = null, bestCount = 0;
+    for (const [container, pieces] of candidates) {
+      if (pieces.size > bestCount) { best = container; bestCount = pieces.size; }
+    }
+    return bestCount >= 4 ? best : null;
+  }
+  function findGenericBoard() {
+    if (genericBoardCache && document.contains(genericBoardCache)) {
+      const r = genericBoardCache.getBoundingClientRect();
+      if (r.width > 120) return genericBoardCache;
+    }
+    const now = Date.now();
+    if (now - genericScanAt < 2500) return genericBoardCache && document.contains(genericBoardCache) ? genericBoardCache : null;
+    genericScanAt = now;
+    genericBoardCache = scanForGenericBoard();
+    return genericBoardCache;
+  }
+  let prevGenericGrid = null;
+  function readGeneric(board) {
+    const r = board.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    // Pass 1: read pieces into screen-space rows/columns (sr=0 is the top row on screen, as drawn,
+    // whichever way the board is actually facing) -- we don't yet know which side that is.
+    const screen = emptyGrid();
+    let count = 0;
+    for (const el of board.querySelectorAll('img, [class], [style*="background"]')) {
+      const code = genericPieceCode(el);
+      if (!code) continue;
+      const er = el.getBoundingClientRect();
+      if (er.width < 8 || er.width > 220) continue;
+      const cx = er.left + er.width / 2, cy = er.top + er.height / 2;
+      const sf = Math.floor(((cx - r.left) / r.width) * 8), sr = Math.floor(((cy - r.top) / r.height) * 8);
+      if (sf < 0 || sf > 7 || sr < 0 || sr > 7) continue;
+      if (screen[sr][sf]) continue; // keep the first (outermost) match per square
+      screen[sr][sf] = code;
+      count++;
+    }
+    if (count < 4) return null;
+    // orientation: a board is "flipped" (Black's own view) when Black's king sits in the top screen
+    // row instead of White's -- the overwhelmingly common convention is your own king at the bottom.
+    let flipped = false;
+    for (let sf = 0; sf < 8; sf++) {
+      if (screen[0][sf] === 'K') flipped = true;
+      if (screen[0][sf] === 'k') flipped = false;
+    }
+    // Pass 2: fold screen rows/columns into the canonical grid[rank][file] (rank 7 = the 8th rank,
+    // file 0 = the a-file, always from White's side) -- same remapping the Lichess reader does.
+    const grid = emptyGrid();
+    for (let sr = 0; sr < 8; sr++) for (let sf = 0; sf < 8; sf++) {
+      if (!screen[sr][sf]) continue;
+      const rank = flipped ? sr : 7 - sr, file = flipped ? 7 - sf : sf;
+      grid[rank][file] = screen[sr][sf];
+    }
+    // whose move: diff against the last snapshot. The square a piece just landed on (capture or
+    // not) tells us who just moved, the same way the site-specific readers use a "last move"
+    // highlight class -- here we work it out from the position itself instead of a class name.
+    let lastTo = null;
+    if (prevGenericGrid) {
+      for (let rr = 0; rr < 8 && !lastTo; rr++) for (let f = 0; f < 8; f++) {
+        if (grid[rr][f] && grid[rr][f] !== prevGenericGrid[rr][f]) { lastTo = [f, rr]; break; }
+      }
+    }
+    prevGenericGrid = grid.map((row) => row.slice());
+    return { grid, flipped, lastTo, dragging: false };
   }
 
   const emptyGrid = () => Array.from({ length: 8 }, () => Array(8).fill(null)); // grid[rank][file]
@@ -1318,7 +1438,22 @@
     dock.classList.toggle('sfa-on', !!dockOn);
     if (dockOn) placeDock(r, barOn ? 38 : 0);
   }
-  (function loop() { positionLayers(); if (anyMark()) syncPieceGlow(); if (dimSquares.length || dimEls.length) syncDim(); requestAnimationFrame(loop); })();
+  // On chess.com/lichess a board is basically always present, so this runs at a smooth 60fps.
+  // On a generic page under a broad manifest match, most tabs will never have a board at all, so
+  // once we've gone a couple of seconds without finding one we back off to an infrequent check
+  // instead of spinning a rAF loop forever on every open tab -- and snap back to 60fps the moment
+  // a board shows up.
+  let idleSince = 0;
+  (function loop() {
+    positionLayers();
+    if (anyMark()) syncPieceGlow();
+    if (dimSquares.length || dimEls.length) syncDim();
+    const present = boardEl && document.contains(boardEl);
+    if (present || SITE !== 'generic') { idleSince = 0; requestAnimationFrame(loop); return; }
+    if (!idleSince) idleSince = Date.now();
+    if (Date.now() - idleSince > 3000) setTimeout(loop, 1500);
+    else requestAnimationFrame(loop);
+  })();
 
   // White's winning chances (0..100), same curve Lichess uses
   function winPct(cpWhite, mateWhite) {
@@ -2896,7 +3031,7 @@
     if (board !== boardEl) { boardEl = board; watchBoard(); }
     if (!board) return;
 
-    const state = SITE === 'lichess' ? readLichess(board) : readChessCom(board);
+    const state = SITE === 'lichess' ? readLichess(board) : SITE === 'chesscom' ? readChessCom(board) : readGeneric(board);
     if (!state || state.dragging) return;
     const flipChanged = flipped !== state.flipped;
     flipped = state.flipped;
@@ -2981,5 +3116,18 @@
     });
     observer.observe(boardEl, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style'] });
   }
-  setInterval(() => refresh(false), 400);
+  // Same back-off as the layer loop above: a safety-net poll every 400ms is fine on chess.com/
+  // lichess where a board is essentially always there, but on a generic page under a broad
+  // manifest match most tabs never have one, so we slow way down after a few seconds of nothing.
+  let pollIdleSince = 0;
+  (function poll() {
+    refresh(false);
+    const present = boardEl && document.contains(boardEl);
+    let delay = 400;
+    if (SITE === 'generic') {
+      if (present) pollIdleSince = 0;
+      else { if (!pollIdleSince) pollIdleSince = Date.now(); if (Date.now() - pollIdleSince > 5000) delay = 5000; }
+    }
+    setTimeout(poll, delay);
+  })();
 })();

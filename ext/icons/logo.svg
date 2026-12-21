@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="12" y1="8" x2="118" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9fdd6a"/>
+      <stop offset="0.45" stop-color="#7cbd4a"/>
+      <stop offset="1" stop-color="#4d7a2c"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="38" cy="26" r="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.38"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="vignette" x1="64" y1="40" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1c3010" stop-opacity="0"/>
+      <stop offset="1" stop-color="#1c3010" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="arrowBody" x1="30" y1="96" x2="104" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#16321a"/>
+      <stop offset="0.55" stop-color="#1f4423"/>
+      <stop offset="1" stop-color="#0f2413"/>
+    </linearGradient>
+    <linearGradient id="arrowGlass" x1="30" y1="96" x2="104" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#eafccb"/>
+      <stop offset="0.5" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#eafccb"/>
+    </linearGradient>
+    <filter id="dropshadow" x="-40%" y="-40%" width="200%" height="220%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0b1f0a" flood-opacity="0.55"/>
+    </filter>
+    <filter id="softshadow" x="-60%" y="-60%" width="240%" height="260%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0b1f0a" flood-opacity="0.4"/>
+    </filter>
+    <clipPath id="squircle"><rect x="4" y="4" width="120" height="120" rx="30"/></clipPath>
+  </defs>
+
+  <!-- badge -->
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#bg)"/>
+  <g clip-path="url(#squircle)">
+    <!-- faint board texture -->
+    <g opacity="0.13" fill="#14250c">
+      <rect x="4" y="4" width="15" height="15"/><rect x="34" y="4" width="15" height="15"/><rect x="64" y="4" width="15" height="15"/><rect x="94" y="4" width="15" height="15"/><rect x="109" y="4" width="15" height="15"/>
+      <rect x="19" y="19" width="15" height="15"/><rect x="49" y="19" width="15" height="15"/><rect x="79" y="19" width="15" height="15"/><rect x="109" y="19" width="15" height="15"/>
+      <rect x="4" y="34" width="15" height="15"/><rect x="34" y="34" width="15" height="15"/><rect x="64" y="34" width="15" height="15"/><rect x="94" y="34" width="15" height="15"/><rect x="109" y="34" width="15" height="15"/>
+      <rect x="19" y="49" width="15" height="15"/><rect x="49" y="49" width="15" height="15"/><rect x="79" y="49" width="15" height="15"/><rect x="109" y="49" width="15" height="15"/>
+      <rect x="4" y="64" width="15" height="15"/><rect x="34" y="64" width="15" height="15"/><rect x="64" y="64" width="15" height="15"/><rect x="94" y="64" width="15" height="15"/><rect x="109" y="64" width="15" height="15"/>
+      <rect x="19" y="79" width="15" height="15"/><rect x="49" y="79" width="15" height="15"/><rect x="79" y="79" width="15" height="15"/><rect x="109" y="79" width="15" height="15"/>
+      <rect x="4" y="94" width="15" height="15"/><rect x="34" y="94" width="15" height="15"/><rect x="64" y="94" width="15" height="15"/><rect x="94" y="94" width="15" height="15"/><rect x="109" y="94" width="15" height="15"/>
+      <rect x="19" y="109" width="15" height="15"/><rect x="49" y="109" width="15" height="15"/><rect x="79" y="109" width="15" height="15"/><rect x="109" y="109" width="15" height="15"/>
+    </g>
+    <!-- pawn watermark, embossed quietly into the background behind the arrow -->
+    <g transform="translate(70,66)" opacity="0.4" fill="#f3ffe0">
+      <circle cx="0" cy="-29" r="9"/>
+      <path d="M-7 -17 a7 7 0 0 0 14 0 c4 4 5 9 3 14 l-3 7 h-14 l-3 -7 c-2 -5 -1 -10 3 -14 Z"/>
+      <rect x="-15" y="4" width="30" height="7" rx="3"/>
+      <rect x="-19" y="13" width="38" height="8" rx="3.5"/>
+    </g>
+    <!-- glossy top sheen -->
+    <rect x="4" y="4" width="120" height="120" fill="url(#sheen)"/>
+    <rect x="4" y="4" width="120" height="120" fill="url(#vignette)"/>
+  </g>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="29.5" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1"/>
+
+  <!-- the arrow: bold, dynamic, bevelled — the product's own signature best-move arrow -->
+  <g filter="url(#dropshadow)">
+    <path d="M30 100 L74 56 L68 50 L100 42 L92 74 L86 68 L42 112 Z" fill="url(#arrowBody)"/>
+    <path d="M30 100 L74 56 L68 50 L100 42 L92 74 L86 68 L42 112 Z" fill="none" stroke="#0b1f0a" stroke-opacity="0.35" stroke-width="1.5" stroke-linejoin="round"/>
+  </g>
+  <!-- inner glass highlight running the length of the shaft -->
+  <path d="M35 97 L76 56" stroke="url(#arrowGlass)" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+  <path d="M35 97 L76 56" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>
+  <!-- bright bevel edge on the head -->
+  <path d="M68 50 L100 42 L92 74" fill="none" stroke="#f3ffe0" stroke-width="2" stroke-linejoin="round" opacity="0.65"/>
+</svg>

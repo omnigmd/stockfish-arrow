@@ -42,12 +42,35 @@ chrome.commands.onCommand.addListener(async (cmd, tab) => {
   if (t) startScan(t.id);
 });
 
+// ---------------------------------------------------------------- Activate on any page
+// chess.com and lichess.org get the real content script automatically (it's in the manifest).
+// Everywhere else -- any other chess site, a tournament broadcast page, a club's own board --
+// the popup's "Activate on this page" button injects the exact same files on demand, using the
+// activeTab/scripting permissions rather than a standing match on every URL. The content script's
+// own generic board reader then does the rest, the same as it would on an auto-matched site.
+const CONTENT_FILES = ['lib/chess.js', 'lib/openings.js', 'lib/openings_full.js', 'lib/explain.js', 'lib/tactics.js', 'lib/vfx.js', 'lib/sfx.js', 'content.js'];
+async function activateHere(tabId) {
+  try {
+    await chrome.scripting.insertCSS({ target: { tabId }, files: ['content.css'] });
+    await chrome.scripting.executeScript({ target: { tabId }, files: CONTENT_FILES });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message ? e.message : e) };
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.target === 'offscreen') return; // meant for the offscreen page
 
   // From the popup: start Scan mode on a tab
   if (msg.type === 'scan-start') {
     startScan(msg.tabId).then(sendResponse);
+    return true;
+  }
+
+  // From the popup: turn on the real (DOM-reading) overlay on a tab that wasn't auto-matched
+  if (msg.type === 'activate-here') {
+    activateHere(msg.tabId).then(sendResponse);
     return true;
   }
 
