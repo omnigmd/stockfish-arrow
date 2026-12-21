@@ -799,6 +799,8 @@ html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 
 #sfa-dock .sfa-tr-sub { width: 100%; font-size: 12px; color: var(--color-text-subtle, rgba(255, 255, 255, 0.5)); }
 #sfa-dock .sfa-tr-out .sfa-tr-k { color: #ffa459; }
 #sfa-dock .sfa-tr-mv { padding: 1px 7px; border-radius: 10px; background: rgba(168, 136, 101, 0.22); color: #d9b38c; font-weight: 600; font-size: 12px; cursor: help; }
+#sfa-dock .sfa-tr-region .sfa-tr-k { color: #81b64c; }
+#sfa-dock .sfa-tr-mv-pick { background: rgba(129, 182, 76, 0.22); color: #a6d785; }
 
 /* popover additions */
 #sfa-dock .sfa-seg-s button { width: auto; padding: 0 6px; font-size: 11px; }

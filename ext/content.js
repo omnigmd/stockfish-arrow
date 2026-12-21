@@ -15,6 +15,80 @@
     hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
+  // ---------------------------------------------------------------- regional opening picker
+  // Openings that are genuinely named/credited after a country (its city, region, or a player
+  // from there). Keyed by lowercased country name; a few common aliases included.
+  const REGION_OPENINGS = {
+    england: { name: 'English Opening', eco: 'A10', moves: ['c4', 'e5', 'Nc3', 'Nf6'] },
+    france: { name: 'French Defense', eco: 'C00', moves: ['e4', 'e6', 'd4', 'd5'] },
+    italy: { name: 'Italian Game', eco: 'C50', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'] },
+    spain: { name: 'Ruy Lopez (Spanish Opening)', eco: 'C60', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'] },
+    scotland: { name: 'Scotch Game', eco: 'C44', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'd4'] },
+    russia: { name: "Petrov's Defense (Russian Game)", eco: 'C42', moves: ['e4', 'e5', 'Nf3', 'Nf6'] },
+    netherlands: { name: 'Dutch Defense', eco: 'A80', moves: ['d4', 'f5'] },
+    india: { name: "King's Indian Defense", eco: 'E60', moves: ['d4', 'Nf6', 'c4', 'g6'] },
+    austria: { name: 'Vienna Game', eco: 'C25', moves: ['e4', 'e5', 'Nc3'] },
+    germany: { name: 'Berlin Defense', eco: 'C65', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'Nf6'] },
+    wales: { name: 'Evans Gambit', eco: 'C51', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'b4'] },
+    hungary: { name: 'Budapest Gambit', eco: 'A51', moves: ['d4', 'Nf6', 'c4', 'e5'] },
+    poland: { name: 'Polish Opening (Sokolsky)', eco: 'A00', moves: ['b4'] },
+    portugal: { name: 'Portuguese Opening', eco: 'B00', moves: ['e4', 'd5', 'Bb5+'] },
+    latvia: { name: 'Latvian Gambit', eco: 'C40', moves: ['e4', 'e5', 'Nf3', 'f5'] },
+    denmark: { name: 'Danish Gambit', eco: 'C21', moves: ['e4', 'e5', 'd4', 'exd4', 'c3'] },
+    sweden: { name: 'Englund Gambit', eco: 'A40', moves: ['d4', 'e5'] },
+    czechia: { name: 'Czech Benoni', eco: 'A56', moves: ['d4', 'Nf6', 'c4', 'c5', 'd5', 'e5'] },
+    'czech republic': { name: 'Czech Benoni', eco: 'A56', moves: ['d4', 'Nf6', 'c4', 'c5', 'd5', 'e5'] },
+    slovenia: { name: 'Pirc Defense', eco: 'B07', moves: ['e4', 'd6', 'd4', 'Nf6', 'Nc3', 'g6'] },
+    switzerland: { name: "Grob's Attack", eco: 'A00', moves: ['g4'] },
+    belgium: { name: 'Colle System', eco: 'D05', moves: ['d4', 'd5', 'Nf3', 'Nf6', 'e3'] },
+    brazil: { name: 'Trompowsky Attack', eco: 'A45', moves: ['d4', 'Nf6', 'Bg5'] },
+    norway: { name: 'Scandinavian Defense', eco: 'B01', moves: ['e4', 'd5'] },
+    romania: { name: 'Albin Countergambit', eco: 'D08', moves: ['d4', 'd5', 'c4', 'e5'] },
+    'united states': { name: 'Marshall Attack (Ruy Lopez)', eco: 'C89', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4', 'Nf6'] },
+    usa: { name: 'Marshall Attack (Ruy Lopez)', eco: 'C89', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4', 'Nf6'] },
+  };
+  // Fallback pool for anywhere not in the list above (including every US state, which has no
+  // real named opening) -- a deterministic, honest "fun pick", not a historical claim.
+  const OPENING_POOL = [
+    { name: 'Sicilian Defense', eco: 'B20', moves: ['e4', 'c5'] },
+    { name: 'Caro-Kann Defense', eco: 'B10', moves: ['e4', 'c6'] },
+    { name: "Queen's Gambit", eco: 'D06', moves: ['d4', 'd5', 'c4'] },
+    { name: 'Nimzo-Indian Defense', eco: 'E20', moves: ['d4', 'Nf6', 'c4', 'e6', 'Nc3', 'Bb4'] },
+    { name: 'Grünfeld Defense', eco: 'D80', moves: ['d4', 'Nf6', 'c4', 'g6', 'Nc3', 'd5'] },
+    { name: "Alekhine's Defense", eco: 'B02', moves: ['e4', 'Nf6'] },
+    { name: "Bird's Opening", eco: 'A02', moves: ['f4'] },
+    { name: 'Réti Opening', eco: 'A04', moves: ['Nf3'] },
+    { name: "King's Gambit", eco: 'C30', moves: ['e4', 'e5', 'f4'] },
+    { name: 'Four Knights Game', eco: 'C47', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Nc3', 'Nf6'] },
+    { name: 'Catalan Opening', eco: 'E00', moves: ['d4', 'Nf6', 'c4', 'e6', 'g3'] },
+    { name: 'Nimzo-Larsen Attack', eco: 'A01', moves: ['b3'] },
+    { name: "Queen's Indian Defense", eco: 'E12', moves: ['d4', 'Nf6', 'c4', 'e6', 'Nf3', 'b6'] },
+    { name: 'Modern Benoni', eco: 'A56', moves: ['d4', 'Nf6', 'c4', 'c5', 'd5'] },
+    { name: 'London System', eco: 'D02', moves: ['d4', 'd5', 'Nf3', 'Nf6', 'Bf4'] },
+    { name: 'Vienna Gambit', eco: 'C29', moves: ['e4', 'e5', 'Nc3', 'Nf6', 'f4'] },
+    { name: 'Center Game', eco: 'C22', moves: ['e4', 'e5', 'd4'] },
+    { name: 'Philidor Defense', eco: 'C41', moves: ['e4', 'e5', 'Nf3', 'd6'] },
+    { name: 'Elephant Gambit', eco: 'C40', moves: ['e4', 'e5', 'Nf3', 'd5'] },
+    { name: "Owen's Defense", eco: 'B00', moves: ['e4', 'b6'] },
+  ];
+  function resolveRegionOpening(region) {
+    if (!region) return null;
+    const key = region.trim();
+    if (!key) return null;
+    const lower = key.toLowerCase();
+    const curated = REGION_OPENINGS[lower];
+    if (curated) return { region: key, curated: true, ...curated };
+    let h = 0;
+    for (let i = 0; i < lower.length; i++) h = (h * 31 + lower.charCodeAt(i)) >>> 0;
+    const pick = OPENING_POOL[h % OPENING_POOL.length];
+    return { region: key, curated: false, ...pick };
+  }
+  let regionOpening = null;
+  chrome.storage.local.get({ sfaRegionOpening: '' }, (l) => { regionOpening = resolveRegionOpening(l.sfaRegionOpening); });
+  chrome.storage.onChanged.addListener((c, a) => {
+    if (a === 'local' && c.sfaRegionOpening) { regionOpening = resolveRegionOpening(c.sfaRegionOpening.newValue); ecoSig = ''; renderDock(); }
+  });
+
   // Move classifications, coloured like Chess.com's Game Review
   const CLASS_COLOR = { best: '#81b64c', brilliant: '#26c2a3', great: '#749bbf', book: '#a88865' };
   const CLASS_LABEL = { best: 'Best', brilliant: 'Brilliant', great: 'Great', book: 'Book' };
@@ -1822,10 +1896,24 @@
     } catch (_) {}
     return out;
   }
+  // the region banner: still-on-line SAN sequence check against the picked country/state opening
+  function regionHtml() {
+    if (!regionOpening) return '';
+    const gd = gameData();
+    const ply = gd.moves.length;
+    for (let i = 0; i < ply; i++) if (!gd.moves[i] || gd.moves[i].san !== regionOpening.moves[i]) return '';
+    if (ply >= regionOpening.moves.length) return '';
+    const next = regionOpening.moves[ply];
+    const tagTxt = regionOpening.curated ? '' : ' (fun pick, not historical)';
+    return `<div class="sfa-tr sfa-tr-region"><span class="sfa-tr-k">🌍 Training: ${esc(regionOpening.name)} — ${esc(regionOpening.region)}${tagTxt}</span>` +
+      `<span class="sfa-tr-mv sfa-tr-mv-pick" title="Next move in this line">${esc(next)}</span></div>`;
+  }
   let trainerCache = { fen: '', html: '' };
   function trainerHtml() {
-    if (!settings.trainer || !pos) return '';
-    if (trainerCache.fen === pos.fen + (pos.hist ? pos.hist.length : '')) return trainerCache.html;
+    if (!pos) return '';
+    const rh = regionHtml();
+    if (!settings.trainer) return rh;
+    if (trainerCache.fen === pos.fen + (pos.hist ? pos.hist.length : '')) return rh + trainerCache.html;
     let html = '';
     const full = +(pos.fen.split(' ')[5] || 1);
     const here = bookMoves(pos.fen);
@@ -1846,7 +1934,7 @@
       }
     }
     trainerCache = { fen: pos.fen + (pos.hist ? pos.hist.length : ''), html };
-    return html;
+    return rh + html;
   }
 
   // ---------------------------------------------------------------- opening explorer

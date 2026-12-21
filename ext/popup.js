@@ -94,6 +94,18 @@ $('scanBtn').addEventListener('click', async () => {
 $('openPuzzles').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('puzzles.html') }));
 $('openStats').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('stats.html') }));
 
+// region opening picker (stored in local, like the other one-off keys content.js reads directly)
+chrome.storage.local.get({ sfaRegionOpening: '' }, (l) => { $('regionOpening').value = l.sfaRegionOpening || ''; });
+let regionSaveTimer = null;
+$('regionOpening').addEventListener('input', () => {
+  clearTimeout(regionSaveTimer);
+  regionSaveTimer = setTimeout(() => chrome.storage.local.set({ sfaRegionOpening: $('regionOpening').value.trim() }), 400);
+});
+$('clearRegionOpening').addEventListener('click', () => {
+  $('regionOpening').value = '';
+  chrome.storage.local.set({ sfaRegionOpening: '' });
+});
+
 chrome.storage.onChanged.addListener((c, area) => {
   if (area !== 'sync') return;
   for (const k of SWITCHES) if (c[k]) $(k).checked = c[k].newValue !== false;

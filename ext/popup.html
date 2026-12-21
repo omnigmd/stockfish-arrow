@@ -271,6 +271,32 @@
       <div class="switch"><input type="checkbox" id="trainer"><label for="trainer"><span></span></label></div>
     </div>
     <div class="row">
+      <label class="name" for="regionOpening">Train an Opening<small>Pick a country or state to practice its opening</small></label>
+      <input type="text" id="regionOpening" list="sfaRegionList" placeholder="e.g. France, Texas..." style="width:140px">
+    </div>
+    <div class="row">
+      <span class="name"></span>
+      <button type="button" class="pbtn" id="clearRegionOpening">Clear</button>
+    </div>
+    <p class="sfa-note">Real countries get the opening actually named/credited after them (e.g. France → French Defense). Anything else — a US state, a made-up place — gets a consistent "fun pick" instead, clearly marked as not historical. Shows up in the dock while you're still following that opening's moves.</p>
+    <datalist id="sfaRegionList">
+      <option value="England"><option value="France"><option value="Italy"><option value="Spain"><option value="Scotland">
+      <option value="Russia"><option value="Netherlands"><option value="India"><option value="Austria"><option value="Germany">
+      <option value="Wales"><option value="Hungary"><option value="Poland"><option value="Portugal"><option value="Latvia">
+      <option value="Denmark"><option value="Sweden"><option value="Czechia"><option value="Slovenia"><option value="Switzerland">
+      <option value="Belgium"><option value="Brazil"><option value="Norway"><option value="Romania"><option value="United States">
+      <option value="Alabama"><option value="Alaska"><option value="Arizona"><option value="Arkansas"><option value="California">
+      <option value="Colorado"><option value="Connecticut"><option value="Delaware"><option value="Florida"><option value="Georgia">
+      <option value="Hawaii"><option value="Idaho"><option value="Illinois"><option value="Indiana"><option value="Iowa">
+      <option value="Kansas"><option value="Kentucky"><option value="Louisiana"><option value="Maine"><option value="Maryland">
+      <option value="Massachusetts"><option value="Michigan"><option value="Minnesota"><option value="Mississippi"><option value="Missouri">
+      <option value="Montana"><option value="Nebraska"><option value="Nevada"><option value="New Hampshire"><option value="New Jersey">
+      <option value="New Mexico"><option value="New York"><option value="North Carolina"><option value="North Dakota"><option value="Ohio">
+      <option value="Oklahoma"><option value="Oregon"><option value="Pennsylvania"><option value="Rhode Island"><option value="South Carolina">
+      <option value="South Dakota"><option value="Tennessee"><option value="Texas"><option value="Utah"><option value="Vermont">
+      <option value="Virginia"><option value="Washington"><option value="West Virginia"><option value="Wisconsin"><option value="Wyoming">
+    </datalist>
+    <div class="row">
       <label class="name" for="reviewDepth">Game Review Depth</label>
       <div class="select"><select id="reviewDepth">
         <option value="10">10 (Fast)</option>
