@@ -50,7 +50,7 @@
         <div id="openings"></div>
       </div>
       <div class="panel">
-        <div class="ph"><h2>Recent games</h2><button type="button" class="link" id="clear">Clear history</button></div>
+        <div class="ph"><h2>Recent games</h2><span><button type="button" class="link" id="openImport">Import PGN</button><button type="button" class="link" id="clear">Clear history</button></span></div>
         <div id="games" class="games"></div>
       </div>
     </div>
@@ -58,6 +58,11 @@
     <div class="panel">
       <div class="ph"><h2>Tactical blind spots</h2><span class="hint">Motifs you miss most often</span></div>
       <div id="patterns"></div>
+    </div>
+
+    <div class="panel">
+      <div class="ph"><h2>Time pressure</h2><span class="hint">How your move quality changes as your clock runs low</span></div>
+      <div id="timepressure"></div>
     </div>
   </section>
 
@@ -72,7 +77,23 @@
     <div id="rep" class="rep"></div>
   </section>
 </main>
+
+<div id="importModal" class="modal-ov" hidden>
+  <div class="modal">
+    <h2>Import PGN</h2>
+    <p class="sub">Paste one or more games (from Chess.com, Lichess, or any PGN export). These are added to your history for stats, openings, and opponent scouting — but since there's no live Game Review for them, they won't have accuracy or move-quality data.</p>
+    <input type="text" id="importUser" placeholder="Your username (optional — helps tell your side apart)">
+    <textarea id="importText" placeholder="Paste PGN here..." rows="10"></textarea>
+    <div id="importMsg" class="sub"></div>
+    <div class="modal-actions">
+      <button type="button" class="link" id="importCancel">Cancel</button>
+      <button type="button" class="pbtn" id="importGo">Import</button>
+    </div>
+  </div>
+</div>
+
 <script src="lib/chess.js"></script>
+<script src="lib/openings.js"></script>
 <script src="lib/pieces.js"></script>
 <script src="lib/theme.js"></script>
 <script src="stats.js"></script>

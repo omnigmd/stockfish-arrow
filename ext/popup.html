@@ -70,6 +70,15 @@
   .row label.name { font-size: 14px; font-weight: 600; color: var(--color-text-bolder); cursor: pointer; }
   .row label.name .sub { font-size: 11px; font-weight: 600; color: var(--color-text-subtle); }
   .sfa-note { font-size: 11px; color: var(--color-text-subtle); margin: -4px 0 8px; line-height: 1.4; }
+  .combo { position: relative; }
+  .combo-list { position: absolute; right: 0; top: calc(100% + 4px); width: 240px; max-height: 220px; overflow-y: auto; z-index: 20;
+    background: var(--color-bg-secondary, #262421); border: 1px solid var(--color-border, rgba(255,255,255,.12)); border-radius: 6px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  .combo-item { padding: 6px 10px; font-size: 12.5px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  .combo-item:hover, .combo-item.sel { background: rgba(129,182,76,.18); }
+  .combo-item b { font-weight: 600; }
+  .combo-item small { color: var(--color-text-subtle); flex-shrink: 0; }
+  .combo-empty { padding: 8px 10px; font-size: 12px; color: var(--color-text-subtle); }
 
   /* .cc-switch-component */
   .switch { position: relative; width: 24px; height: 12px; flex: none; }
@@ -271,14 +280,17 @@
       <div class="switch"><input type="checkbox" id="trainer"><label for="trainer"><span></span></label></div>
     </div>
     <div class="row">
-      <label class="name" for="regionOpening">Train an Opening<small>Pick a country or state to practice its opening</small></label>
-      <input type="text" id="regionOpening" list="sfaRegionList" placeholder="e.g. France, Texas..." style="width:140px">
+      <label class="name" for="regionOpening">Train an Opening<small>Search any opening ever named, or a country/state</small></label>
+      <div class="combo" id="regionCombo">
+        <input type="text" id="regionOpening" autocomplete="off" placeholder="e.g. Sicilian, B20, France, Texas..." style="width:170px">
+        <div class="combo-list" id="regionSuggest" hidden></div>
+      </div>
     </div>
     <div class="row">
       <span class="name"></span>
       <button type="button" class="pbtn" id="clearRegionOpening">Clear</button>
     </div>
-    <p class="sfa-note">Real countries get the opening actually named/credited after them (e.g. France → French Defense). Anything else — a US state, a made-up place — gets a consistent "fun pick" instead, clearly marked as not historical. Shows up in the dock while you're still following that opening's moves.</p>
+    <p class="sfa-note">Search any of ~3,300 named chess openings by name or ECO code (e.g. "Sicilian" or "B20") for the exact real line. A real country instead gets the opening actually named/credited after it (France → French Defense). Anything else — a US state, a made-up place — gets a consistent "fun pick," clearly marked as not historical. Shows up in the dock while you're still following that opening's moves.</p>
     <datalist id="sfaRegionList">
       <option value="England"><option value="France"><option value="Italy"><option value="Spain"><option value="Scotland">
       <option value="Russia"><option value="Netherlands"><option value="India"><option value="Austria"><option value="Germany">
@@ -400,6 +412,11 @@
     </div>
     <p class="sfa-note">This can only react after your move has already gone to the board — a browser extension can't stop a move before it reaches the game, only flag it the moment the engine confirms it was bad (usually a second or two later).</p>
     <div class="row">
+      <label class="name" for="speakBlunders">Speak Blunder Alerts<small>Read the Blunder Guard alert out loud, in case you're not looking at the tab</small></label>
+      <div class="switch"><input type="checkbox" id="speakBlunders"><label for="speakBlunders"><span></span></label></div>
+    </div>
+    <p class="sfa-note">Off by default since it's a bigger interruption than the usual sound cue. Uses your browser's built-in text-to-speech voice.</p>
+    <div class="row">
       <label class="name" for="opponentScouting">Opponent Scouting<small>Show what you know about an opponent you've played before</small></label>
       <div class="switch"><input type="checkbox" id="opponentScouting"><label for="opponentScouting"><span></span></label></div>
     </div>
@@ -430,6 +447,7 @@
   <div class="foot">Press <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> on the board to turn analysis on or off, and <kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> to show the move in hint mode. Drag the panel by its header; double-click it to snap back.</div>
 </div>
 <script src="lib/pieces.js"></script>
+<script src="lib/openings_full.js"></script>
 <script src="popup.js"></script>
 </body>
 </html>

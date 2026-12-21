@@ -12,7 +12,7 @@
   const SITE = location.hostname.includes('lichess') ? 'lichess' : 'chesscom';
   const DEFAULTS = {
     enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true, opponentScouting: true, moveTiming: true,
-    hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
+    hintMode: 'full', hover: true, trainer: true, sounds: true, speakBlunders: false, reviewDepth: 12,
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
   // ---------------------------------------------------------------- regional opening picker
@@ -71,17 +71,28 @@
     { name: 'Elephant Gambit', eco: 'C40', moves: ['e4', 'e5', 'Nf3', 'd5'] },
     { name: "Owen's Defense", eco: 'B00', moves: ['e4', 'b6'] },
   ];
+  // the full lichess-org/chess-openings database (~3,300 named openings, real move lists) --
+  // lets "Train an Opening" match an exact opening name or ECO code directly, not just a country.
+  const ALL_OPENINGS = globalThis.SFA_ALL_OPENINGS || [];
+  const ALL_OPENINGS_BY_NAME = {};
+  for (const o of ALL_OPENINGS) ALL_OPENINGS_BY_NAME[o.name.toLowerCase()] = o;
   function resolveRegionOpening(region) {
     if (!region) return null;
     const key = region.trim();
     if (!key) return null;
     const lower = key.toLowerCase();
+    const direct = ALL_OPENINGS_BY_NAME[lower];
+    if (direct) return { kind: 'opening', name: direct.name, eco: direct.eco, moves: direct.moves };
+    if (/^[a-e]\d{2}$/i.test(lower)) {
+      const hit = ALL_OPENINGS.find((o) => o.eco.toLowerCase() === lower);
+      if (hit) return { kind: 'opening', name: hit.name, eco: hit.eco, moves: hit.moves };
+    }
     const curated = REGION_OPENINGS[lower];
-    if (curated) return { region: key, curated: true, ...curated };
+    if (curated) return { kind: 'country', region: key, ...curated };
     let h = 0;
     for (let i = 0; i < lower.length; i++) h = (h * 31 + lower.charCodeAt(i)) >>> 0;
     const pick = OPENING_POOL[h % OPENING_POOL.length];
-    return { region: key, curated: false, ...pick };
+    return { kind: 'fun', region: key, ...pick };
   }
   let regionOpening = null;
   chrome.storage.local.get({ sfaRegionOpening: '' }, (l) => { regionOpening = resolveRegionOpening(l.sfaRegionOpening); });
@@ -379,6 +390,12 @@
   let blunderAlert = null; // {lossPct, bestSan, playedSan} while the alert banner is showing
   const BLUNDER_GUARD_LOSS = 20; // percentage points of win-chance lost to count as a guard-worthy blunder
   let clockHist = null; // last clock reading {w,b,t}, to measure time spent on the move just played
+  // running per-move time-spent log for the current game, correlated with move quality at review
+  // time (see saveGame) to build the "time pressure" report on the Stats page. Resets whenever
+  // tracking restarts from a fresh position (see the `!prevPos` branch below) -- if the extension
+  // loaded mid-game, this only covers moves from that point on, same honest limitation as the
+  // clock-awareness feature it's built on.
+  let timeLog = [];
   let clockNote = '';
   const CLOCK_SLOW_SIMPLE = 25; // seconds: flag spending this long in a near-forced/simple position
   const CLOCK_FAST_SHARP = 3; // seconds: flag moving this fast in a genuinely sharp position
@@ -391,6 +408,7 @@
     if (!now || !prev || prev[moverColor] == null || now[moverColor] == null) return;
     const spent = prev[moverColor] - now[moverColor];
     if (spent < 0.5 || spent > 1800) return; // clock reset/new game/garbage read — ignore
+    timeLog.push({ color: moverColor, spent, left: now[moverColor] });
     const full = +fenBefore.split(' ')[5];
     const bookish = !!(OPENINGS && OPENINGS[bookKey(fenBefore)]) && full <= 12;
     if (bookish) return;
@@ -1504,6 +1522,7 @@
     if (!playedSan || playedSan === bestSan) return; // same move as best — not actually a blunder
     blunderAlert = { lossPct: Math.round(lossPct), bestSan, playedSan };
     chime('blunder');
+    speakBlunder(blunderAlert);
     clearTimeout(blunderDismiss);
     blunderDismiss = setTimeout(() => { blunderAlert = null; render(); }, 9000);
     render();
@@ -1690,6 +1709,20 @@
 
   // ---------------------------------------------------------------- sounds
   let actx = null;
+  // Blunder Guard's banner already gets your attention visually; this reads it out loud too, for
+  // when you're not looking at the tab. Off by default -- it's a bigger interruption than a beep,
+  // so it's opt-in rather than bundled into the existing sounds toggle.
+  function speakBlunder(a) {
+    if (!settings.speakBlunders || !a) return;
+    try {
+      if (!('speechSynthesis' in window)) return;
+      const u = new SpeechSynthesisUtterance(`Blunder. ${a.playedSan} loses about ${a.lossPct} percent. ${a.bestSan} was better.`);
+      u.rate = 1.05;
+      u.volume = 0.9;
+      speechSynthesis.cancel(); // don't stack utterances if several blunders land in quick succession
+      speechSynthesis.speak(u);
+    } catch (_) {}
+  }
   function chime(kind) {
     if (!settings.sounds) return;
     if (settings.fxSound !== false && globalThis.SFA_SFX) { globalThis.SFA_SFX.play(kind); return; }
@@ -1904,8 +1937,11 @@
     for (let i = 0; i < ply; i++) if (!gd.moves[i] || gd.moves[i].san !== regionOpening.moves[i]) return '';
     if (ply >= regionOpening.moves.length) return '';
     const next = regionOpening.moves[ply];
-    const tagTxt = regionOpening.curated ? '' : ' (fun pick, not historical)';
-    return `<div class="sfa-tr sfa-tr-region"><span class="sfa-tr-k">🌍 Training: ${esc(regionOpening.name)} — ${esc(regionOpening.region)}${tagTxt}</span>` +
+    let label;
+    if (regionOpening.kind === 'opening') label = `📖 Training: ${esc(regionOpening.name)} (${esc(regionOpening.eco)})`;
+    else if (regionOpening.kind === 'country') label = `🌍 Training: ${esc(regionOpening.name)} — ${esc(regionOpening.region)}`;
+    else label = `🌍 Training: ${esc(regionOpening.name)} — ${esc(regionOpening.region)} (fun pick, not historical)`;
+    return `<div class="sfa-tr sfa-tr-region"><span class="sfa-tr-k">${label}</span>` +
       `<span class="sfa-tr-mv sfa-tr-mv-pick" title="Next move in this line">${esc(next)}</span></div>`;
   }
   let trainerCache = { fen: '', html: '' };
@@ -1988,6 +2024,36 @@
   // the explorer only gives SAN for some rows; turn it into a uci move using the live position
   function sanToUci(san) {
     try { const g = new Chess(pos.fen); const m = g.move(san); return m ? m.from + m.to + (m.promotion || '') : ''; } catch (_) { return ''; }
+  }
+
+  // ---------------------------------------------------------------- divergence finder
+  // After a loss, finds the last position your game was still in known theory, then asks the
+  // Lichess masters database what strong players actually play there -- a sharper version of the
+  // "out of book" note that points at a real, played continuation instead of just a list of
+  // locally-known book moves.
+  function rvLost(rv) { return (rv.result === '1-0' && rv.side === 'b') || (rv.result === '0-1' && rv.side === 'w'); }
+  function findDivergencePly(rv) {
+    let last = -1;
+    for (let i = 0; i < rv.moves.length; i++) {
+      const full = +rv.fens[i].split(' ')[5];
+      if (full > 30 || !OPENINGS[bookKey(rv.fens[i + 1])]) break;
+      last = i;
+    }
+    return last;
+  }
+  function triggerDivergence(rv) {
+    const last = findDivergencePly(rv);
+    if (last < 0 || last + 1 >= rv.moves.length) { rv.divergence = null; renderReview(); return; }
+    const fen = rv.fens[last + 1];
+    chrome.runtime.sendMessage({ type: 'explorer', fen, db: 'masters' }, (r) => {
+      if (chrome.runtime.lastError || !r || !r.ok || !r.data || !r.data.moves || !r.data.moves.length) { rv.divergence = null; renderReview(); return; }
+      const top = r.data.moves[0];
+      const posTotal = (r.data.white || 0) + (r.data.draws || 0) + (r.data.black || 0);
+      const topTotal = (top.white || 0) + (top.draws || 0) + (top.black || 0);
+      if (!posTotal) { rv.divergence = null; renderReview(); return; }
+      rv.divergence = { ply: last + 1, playedSan: rv.moves[last + 1].san, topSan: top.san, pct: (topTotal / posTotal) * 100, games: posTotal };
+      renderReview();
+    });
   }
 
   // ---------------------------------------------------------------- natural (human) move
@@ -2144,6 +2210,11 @@
     const km = res.map((r, i) => ({ i, w: r.cls === 'brilliant' ? 40 : r.cls === 'great' ? 12 : r.loss }))
       .filter((x) => x.w >= 8).sort((a, b) => b.w - a.w).slice(0, 5).map((x) => x.i).sort((a, b) => a - b);
     rv.keyMoments = km;
+    try {
+      const last = rv.fens[rv.fens.length - 1];
+      const g = new Chess(last);
+      rv.result = g.isCheckmate() ? (stmOf(last) === 'w' ? '0-1' : '1-0') : g.isGameOver() ? '1/2-1/2' : '*';
+    } catch (_) { rv.result = '*'; }
   }
   // a summary of every reviewed game, for the Stats page
   function saveGame(rv) {
@@ -2155,7 +2226,15 @@
     for (let i = Math.min(rv.fens.length - 1, 30); i >= 0; i--) { const o = OPENINGS[bookKey(rv.fens[i])]; if (o) { opening = o[1]; break; } }
     let opponent = null;
     try { const names = readPlayerNames(); if (names) opponent = names[rv.side === 'w' ? 'b' : 'w'] || null; } catch (_) {}
-    const g = { id: rv.gk, date: Date.now(), site: SITE, url: location.href, side: rv.side, acc: rv.acc, counts: rv.counts, opening, plies: rv.moves.length, result, opponent };
+    // time-pressure correlation: timeLog only has entries for moves made since tracking started,
+    // and both it and rv.results end at the same (current, final) move -- so align from the end.
+    let timeEntries = null;
+    const offset = rv.results.length - timeLog.length;
+    if (timeLog.length && offset >= 0) {
+      timeEntries = timeLog.map((t, i) => ({ cls: rv.results[offset + i].cls, spent: Math.round(t.spent * 10) / 10, left: Math.round(t.left) }))
+        .filter((e, i) => rv.moves[offset + i].color === rv.side);
+    }
+    const g = { id: rv.gk, date: Date.now(), site: SITE, url: location.href, side: rv.side, acc: rv.acc, counts: rv.counts, opening, plies: rv.moves.length, result, opponent, timeEntries };
     chrome.storage.local.get({ sfaGames: [] }, (l) => {
       const list = [g, ...l.sfaGames.filter((x) => x.id !== g.id)].slice(0, 500);
       chrome.storage.local.set({ sfaGames: list });
@@ -2445,6 +2524,16 @@
         h += `<div class="sfa-rv-row"><span class="sfa-rv-name" style="color:${RC[c]}">${RL[c]}</span><span class="sfa-rv-n" style="color:${RC[c]}">${rv.counts.w[c] || 0}</span><span class="sfa-rv-ic2">${RICON[c]}</span><span class="sfa-rv-n" style="color:${RC[c]}">${rv.counts.b[c] || 0}</span></div>`;
       }
       h += '</div>';
+      if (rvLost(rv)) {
+        if (rv.divergence === undefined) { rv.divergence = { loading: true }; triggerDivergence(rv); }
+        if (rv.divergence && !rv.divergence.loading) {
+          const d = rv.divergence;
+          const no = Math.floor(d.ply / 2) + 1 + (d.ply % 2 ? '...' : '.');
+          h += `<div class="sfa-tr sfa-tr-diverge"><span class="sfa-tr-k">📖 Left known theory at ${esc(no)} ${esc(d.playedSan)}</span>` +
+            `<span class="sfa-tr-sub">Masters here usually play</span><span class="sfa-tr-mv sfa-tr-mv-pick">${esc(d.topSan)}</span>` +
+            `<span class="sfa-tr-sub">(${d.pct.toFixed(0)}% of ${d.games.toLocaleString()} master games)</span></div>`;
+        }
+      }
       if (rv.keyMoments && rv.keyMoments.length) {
         h += '<div class="sfa-km"><div class="sfa-km-hd">Key moments</div>';
         for (const i of rv.keyMoments) {
@@ -2680,7 +2769,7 @@
     else if (next.hist || !next.exact || placementOf(next.fen) === START) openingName = '';
     const prevPos = pos;
     if (prevPos) trackClock(prevPos.fen, prevPos.stm === 'w' ? 'w' : 'b');
-    else { clockNote = ''; const c = readClocks(); clockHist = c ? { ...c, t: Date.now() } : null; }
+    else { clockNote = ''; const c = readClocks(); clockHist = c ? { ...c, t: Date.now() } : null; timeLog = []; }
     // blunder guard: before we throw away this position's analysis, remember the win% it had for
     // whoever is about to move, so once the post-move search comes back we can tell how much of
     // it they just gave away. Only arms when it was actually my move, and only when the engine

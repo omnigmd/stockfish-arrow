@@ -1,10 +1,10 @@
 // Stockfish Arrow v7.2 — popup (styled like Chess.com's settings, follows your Chess.com theme)
 const DEFAULTS = {
   enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true, opponentScouting: true, moveTiming: true,
-  hintMode: 'full', hover: true, trainer: true, sounds: true, reviewDepth: 12,
+  hintMode: 'full', hover: true, trainer: true, sounds: true, speakBlunders: false, reviewDepth: 12,
   arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
 };
-const SWITCHES = ['enabled', 'showEval', 'explain', 'threats', 'hover', 'trainer', 'sounds', 'fxComet', 'fxSparkles', 'fxGhost', 'fxOutline', 'fxBoard', 'fxSound', 'winVideo', 'clockAwareness', 'blunderGuard', 'opponentScouting', 'moveTiming'];
+const SWITCHES = ['enabled', 'showEval', 'explain', 'threats', 'hover', 'trainer', 'sounds', 'fxComet', 'fxSparkles', 'fxGhost', 'fxOutline', 'fxBoard', 'fxSound', 'winVideo', 'clockAwareness', 'blunderGuard', 'opponentScouting', 'moveTiming', 'speakBlunders'];
 const SELECTS = { multipv: Number, side: String, hintMode: String, reviewDepth: Number, arrowTheme: String, panelTheme: String, naturalStyle: String, arrowMode: String };
 const $ = (id) => document.getElementById(id);
 const save = (o) => chrome.storage.sync.set(o);
@@ -94,17 +94,52 @@ $('scanBtn').addEventListener('click', async () => {
 $('openPuzzles').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('puzzles.html') }));
 $('openStats').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('stats.html') }));
 
-// region opening picker (stored in local, like the other one-off keys content.js reads directly)
+// region/opening picker (stored in local, like the other one-off keys content.js reads directly).
+// Searches the full ~3,300-entry opening database (name or ECO code) plus the country/state list
+// content.js already knows how to resolve; content.js does the actual move-list resolution, this
+// is just a search-as-you-type picker over the same data so you can browse instead of guessing.
 chrome.storage.local.get({ sfaRegionOpening: '' }, (l) => { $('regionOpening').value = l.sfaRegionOpening || ''; });
-let regionSaveTimer = null;
-$('regionOpening').addEventListener('input', () => {
-  clearTimeout(regionSaveTimer);
-  regionSaveTimer = setTimeout(() => chrome.storage.local.set({ sfaRegionOpening: $('regionOpening').value.trim() }), 400);
+const ALL_OPENINGS_PICKER = globalThis.SFA_ALL_OPENINGS || [];
+const REGION_NAMES = Array.from(document.querySelectorAll('#sfaRegionList option')).map((o) => o.value);
+function setRegionOpening(value) {
+  $('regionOpening').value = value;
+  chrome.storage.local.set({ sfaRegionOpening: value });
+  hideSuggest();
+}
+function hideSuggest() { $('regionSuggest').hidden = true; }
+function regionMatches(query) {
+  const q = query.trim().toLowerCase();
+  const out = [];
+  if (!q) {
+    // nothing typed yet: offer a plain browsable list (countries/states first, a handful of openings)
+    for (const r of REGION_NAMES.slice(0, 15)) out.push({ label: r, sub: 'Country/state', value: r });
+    for (const o of ALL_OPENINGS_PICKER.slice(0, 15)) out.push({ label: o.name, sub: o.eco, value: o.name });
+    return out;
+  }
+  for (const r of REGION_NAMES) if (r.toLowerCase().includes(q)) out.push({ label: r, sub: 'Country/state', value: r });
+  const ecoMode = /^[a-e]\d{0,2}$/i.test(q);
+  for (const o of ALL_OPENINGS_PICKER) {
+    if (out.length >= 40) break;
+    if (ecoMode ? o.eco.toLowerCase().startsWith(q) : o.name.toLowerCase().includes(q)) out.push({ label: o.name, sub: o.eco, value: o.name });
+  }
+  return out.slice(0, 40);
+}
+function renderSuggest() {
+  const matches = regionMatches($('regionOpening').value);
+  const box = $('regionSuggest');
+  box.innerHTML = matches.length
+    ? matches.map((m) => `<div class="combo-item" data-v="${m.value.replace(/"/g, '&quot;')}"><b>${m.label}</b><small>${m.sub}</small></div>`).join('')
+    : '<div class="combo-empty">No matches</div>';
+  box.hidden = false;
+}
+$('regionOpening').addEventListener('input', renderSuggest);
+$('regionOpening').addEventListener('focus', renderSuggest);
+$('regionSuggest').addEventListener('mousedown', (e) => {
+  const item = e.target.closest('.combo-item');
+  if (item) { e.preventDefault(); setRegionOpening(item.dataset.v); }
 });
-$('clearRegionOpening').addEventListener('click', () => {
-  $('regionOpening').value = '';
-  chrome.storage.local.set({ sfaRegionOpening: '' });
-});
+document.addEventListener('click', (e) => { if (!$('regionCombo').contains(e.target)) hideSuggest(); });
+$('clearRegionOpening').addEventListener('click', () => setRegionOpening(''));
 
 chrome.storage.onChanged.addListener((c, area) => {
   if (area !== 'sync') return;

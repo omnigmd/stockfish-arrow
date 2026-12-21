@@ -57,6 +57,7 @@
       card('🔥', 'Puzzle streak', String(streak.cur || 0), `Best ${streak.best || 0} · ${solved}/${puzzles.length} solved`, (streak.cur || 0) > 0 ? 'hot' : '');
     $('heat').innerHTML = heatmap();
     $('patterns').innerHTML = patternsHtml();
+    $('timepressure').innerHTML = timePressureHtml();
     // ---- trend
     $('trend').innerHTML = trend(list.slice().reverse());
     // ---- move quality
@@ -99,6 +100,41 @@
         `<div class="q-bar"><i style="width:${Math.max(p, 4).toFixed(1)}%;background:#f7c631"></i></div>` +
         `<span class="q-v">${n}<small>${p.toFixed(0)}%</small></span></div>`;
     }).join('');
+  }
+  // how much your clock running low actually costs you, in move quality -- built from every
+  // reviewed game's per-move time log (your own moves only), bucketed by how much time you had
+  // left when you made each move.
+  const BAD_CLS = { mistake: 1, blunder: 1, miss: 1 };
+  const TIME_TIERS = [
+    { k: 'comfortable', label: 'Comfortable (60s+ left)', test: (left) => left >= 60 },
+    { k: 'low', label: 'Low (20–60s left)', test: (left) => left >= 20 && left < 60 },
+    { k: 'critical', label: 'Critical (under 20s)', test: (left) => left < 20 },
+  ];
+  function timePressureHtml() {
+    const all = [];
+    for (const g of games) if (g.timeEntries) all.push(...g.timeEntries);
+    if (all.length < 10) return empty('Review a few more games (with the clock visible) and this will show how time pressure affects your move quality.');
+    const buckets = TIME_TIERS.map((t) => ({ ...t, entries: all.filter((e) => t.test(e.left)) }));
+    const comfortable = buckets[0].entries;
+    const comfortableBadPct = comfortable.length ? (comfortable.filter((e) => BAD_CLS[e.cls]).length / comfortable.length) * 100 : null;
+    const rows = buckets.map((b) => {
+      if (!b.entries.length) return `<div class="q"><span class="q-n">${esc(b.label)}</span><span class="q-v"><small>No moves yet</small></span></div>`;
+      const badN = b.entries.filter((e) => BAD_CLS[e.cls]).length;
+      const badPct = (badN / b.entries.length) * 100;
+      const color = badPct >= 25 ? '#fa412d' : badPct >= 12 ? '#ffa459' : '#81b64c';
+      return `<div class="q"><span class="q-n">${esc(b.label)}</span>` +
+        `<div class="q-bar"><i style="width:${Math.max(badPct, badN ? 2 : 0).toFixed(1)}%;background:${color}"></i></div>` +
+        `<span class="q-v">${badN}/${b.entries.length}<small>${badPct.toFixed(0)}% mistake/blunder</small></span></div>`;
+    }).join('');
+    const crit = buckets[2];
+    let callout = '';
+    if (crit.entries.length >= 5 && comfortableBadPct != null) {
+      const critBadPct = (crit.entries.filter((e) => BAD_CLS[e.cls]).length / crit.entries.length) * 100;
+      if (comfortableBadPct > 0 && critBadPct > comfortableBadPct * 1.5) {
+        callout = `<p class="hint" style="margin-top:8px">⏱️ You mistake or blunder about <b>${(critBadPct / comfortableBadPct).toFixed(1)}×</b> more often under 20 seconds than with time to spare — worth leaving more of a buffer.</p>`;
+      }
+    }
+    return rows + callout;
   }
   // GitHub-style activity calendar: one column per week, one cell per day, shaded by how much
   // you did that day (puzzles solved + games reviewed) — counts every kind of practice, not just puzzles.
@@ -210,6 +246,69 @@
   // redraw the mini boards when your Chess.com board or pieces change
   if (SKIN) SKIN.onChange(() => { try { if (rep) renderRep(); } catch (_) {} });
   $('clear').addEventListener('click', () => { if (confirm('Clear your reviewed-game history? Puzzles and your repertoire are kept.')) chrome.storage.local.set({ sfaGames: [] }); });
+
+  // ---------------------------------------------------------------- PGN batch import
+  // Adds games you played elsewhere (or imported from a site export) into your history for
+  // stats/openings/opponent-scouting purposes. Unlike a live Game Review, there's no engine pass
+  // over these, so they carry no accuracy or move-quality data -- only what a PGN itself holds
+  // (players, result, moves, and whatever opening that reaches is already in our book).
+  const OPENINGS_DB = globalThis.SFA_OPENINGS || {};
+  const bookKeyImp = (fen) => fen.split(' ').slice(0, 3).join(' ');
+  $('openImport').addEventListener('click', () => { $('importMsg').textContent = ''; $('importModal').hidden = false; });
+  $('importCancel').addEventListener('click', () => { $('importModal').hidden = true; });
+  function splitPgns(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return [];
+    if (!/\[Event /.test(trimmed)) return [trimmed]; // a single header-less game
+    return trimmed.split(/\n\s*\n(?=\[Event )/g).map((s) => s.trim()).filter(Boolean);
+  }
+  $('importGo').addEventListener('click', () => {
+    const chunks = splitPgns($('importText').value);
+    if (!chunks.length) { $('importMsg').textContent = 'Paste at least one game first.'; return; }
+    const myName = $('importUser').value.trim().toLowerCase();
+    let okCount = 0, failCount = 0;
+    const imported = [];
+    for (const chunk of chunks) {
+      try {
+        const g = new Chess();
+        g.loadPgn(chunk, { strict: false });
+        const headers = g.getHeaders();
+        const moves = g.history();
+        if (!moves.length) { failCount++; continue; }
+        const white = headers.White || '', black = headers.Black || '';
+        let side = 'w';
+        if (myName) { if (black.toLowerCase() === myName) side = 'b'; else if (white.toLowerCase() === myName) side = 'w'; }
+        const opponent = (side === 'w' ? black : white) || null;
+        let result = headers.Result || '*';
+        if (!['1-0', '0-1', '1/2-1/2'].includes(result)) result = '*';
+        // replay the moves ourselves to find the deepest known opening, same as a live review does
+        const replay = new Chess();
+        let opening = '';
+        for (const san of moves) {
+          try { replay.move(san, { strict: false }); } catch (_) { break; }
+          const hit = OPENINGS_DB[bookKeyImp(replay.fen())];
+          if (hit) opening = hit[1];
+        }
+        let date = Date.now();
+        const dstr = headers.UTCDate || headers.Date;
+        if (dstr && /^\d{4}/.test(dstr)) { const d = new Date(dstr.replace(/\./g, '-')); if (!isNaN(d)) date = d.getTime(); }
+        const idSrc = white + '|' + black + '|' + (headers.Date || '') + '|' + moves.join(' ');
+        const id = 'imp' + idSrc.split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+        imported.push({ id, date, site: 'import', url: '', side, acc: null, counts: {}, opening, plies: moves.length, result, opponent });
+        okCount++;
+      } catch (_) { failCount++; }
+    }
+    if (imported.length) {
+      chrome.storage.local.get({ sfaGames: [] }, (l) => {
+        const ids = new Set(imported.map((g) => g.id));
+        const list = [...imported, ...(l.sfaGames || []).filter((x) => !ids.has(x.id))]
+          .sort((a, b) => b.date - a.date).slice(0, 500);
+        chrome.storage.local.set({ sfaGames: list });
+      });
+    }
+    $('importMsg').textContent = `Imported ${okCount} game${okCount === 1 ? '' : 's'}.` + (failCount ? ` Couldn't parse ${failCount}.` : '');
+    if (okCount) $('importText').value = '';
+  });
   function showTab() {
     const t = location.hash === '#repertoire' ? 'repertoire' : 'overview';
     for (const a of document.querySelectorAll('nav a[data-tab]')) a.classList.toggle('on', a.dataset.tab === t);
