@@ -608,6 +608,7 @@ html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 
 .sfa-hints.sfa-hints-flat .sfa-ripple { display: none; }
 
 /* ================================================================ v6 panel: tabs, review, buttons */
+#sfa-dock .sfa-bg-alert[hidden] { display: none; }
 #sfa-dock .sfa-bg-alert { display: flex; align-items: center; gap: 10px; margin: 0 12px 10px; padding: 10px 12px; border-radius: 10px; background: rgba(250, 65, 45, 0.18); border: 1px solid #fa412d; animation: sfaBgPulse 1.4s ease-in-out infinite; }
 #sfa-dock .sfa-bg-alert b { display: block; color: #fff; font-size: 13.5px; }
 #sfa-dock .sfa-bg-alert span { display: block; color: var(--color-text-bolder, rgba(255, 255, 255, 0.85)); font-size: 12px; margin-top: 2px; }
@@ -693,9 +694,16 @@ html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 
 #sfa-dock .sfa-btn:hover { filter: brightness(1.15); }
 #sfa-dock .sfa-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.22); }
 #sfa-dock .sfa-btn-primary {
-  background: var(--color-bg-success, #81b64c);
+  background: linear-gradient(#81b64c 0%, #5d9948 100%);
+  border-radius: 3px;
   color: #fff;
-  box-shadow: 0 4px 0 #45753c, 0 6px 8px rgba(0, 0, 0, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(178, 224, 104, 0.4),
+    inset 0 -1px 0 #45753c,
+    inset 0 2px 4px rgba(178, 224, 104, 0.5),
+    inset 0 -2px 4px rgba(69, 117, 60, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.14),
+    0 2px 4px rgba(0, 0, 0, 0.1);
   font-family: var(--font-family-heading, "Chess Sans", sans-serif), "Chess Sans", sans-serif;
   font-size: 18px;
   font-weight: 800;
@@ -704,8 +712,15 @@ html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 
   margin-top: 12px;
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
 }
-#sfa-dock .sfa-btn-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #45753c; }
-#sfa-dock .sfa-btn-sm { height: 34px; font-size: 15px; margin-top: 10px; box-shadow: 0 3px 0 #45753c; }
+#sfa-dock .sfa-btn-primary:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 1px 0 rgba(178, 224, 104, 0.3),
+    inset 0 -1px 0 #45753c,
+    inset 0 1px 2px rgba(178, 224, 104, 0.4),
+    0 1px 1px rgba(0, 0, 0, 0.14);
+}
+#sfa-dock .sfa-btn-sm { height: 34px; font-size: 15px; margin-top: 10px; }
 
 #sfa-dock .sfa-rv-intro { padding: 18px 16px 20px; text-align: center; }
 #sfa-dock .sfa-rv-ic { width: 44px; height: 44px; margin: 0 auto 8px; }
@@ -904,15 +919,15 @@ html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 
 #sfa-dock .sfa-tab.sfa-on { background: transparent; }
 #sfa-dock .sfa-tab.sfa-on::after { left: 0; right: 0; bottom: 0; border-radius: 0; animation: sfaTabIn 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2); transform-origin: center; }
 @keyframes sfaTabIn { from { transform: scaleX(0.3); opacity: 0; } }
-/* secondary buttons: .cc-button-secondary — soft gradient, 10px corners, layered shadow */
+/* secondary buttons: .cc-button-secondary — soft gradient, 3px corners, layered shadow (re-measured live) */
 #sfa-dock .sfa-btn:not(.sfa-btn-primary) {
-  border-radius: 10px;
+  border-radius: 3px;
   background: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.14), 0 2px 4px rgba(0, 0, 0, 0.1);
   color: var(--color-text-bolder, rgba(255, 255, 255, 0.85));
+  font-weight: 600;
 }
 html.light-mode #sfa-dock .sfa-btn:not(.sfa-btn-primary) { background: linear-gradient(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.03)); color: var(--color-text-bolder, #4b4847); }
-#sfa-dock .sfa-btn-primary { border-radius: 10px; }
 
 /* eval bar: glides like a spring, with a glowing seam where white meets black, and flashes on big swings */
 #sfa-evalbar .sfa-eb-color { transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1); }
