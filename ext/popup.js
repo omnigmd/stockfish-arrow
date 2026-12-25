@@ -169,6 +169,7 @@ $('scanBtn').addEventListener('click', async () => {
 });
 $('openPuzzles').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('puzzles.html') }));
 $('openStats').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('stats.html') }));
+$('openEndgames').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('endgames.html') }));
 
 // region/opening picker (stored in local, like the other one-off keys content.js reads directly).
 // Searches the full ~3,300-entry opening database (name or ECO code) plus the country/state list

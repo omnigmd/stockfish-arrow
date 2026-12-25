@@ -12,16 +12,16 @@
   const TAG_LABEL = { hangingPiece: 'Free piece', fork: 'Fork', pin: 'Pin', skewer: 'Skewer', discoveredCheck: 'Discovered check', discoveredAttack: 'Discovered attack' };
   const TAG_ICON = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥', discoveredAttack: '👁️' };
 
-  let games = [], puzzles = [], streak = {}, rep = {}, activity = {}, patterns = {}, range = 30, repSide = 'all';
+  let games = [], puzzles = [], streak = {}, rep = {}, activity = {}, patterns = {}, range = 30, repSide = 'all', regretCount = 0;
 
   function load() {
-    chrome.storage.local.get({ sfaGames: [], sfaPuzzles: [], sfaStreak: {}, sfaRep: {}, sfaActivity: {}, sfaMistakePatterns: {}, ccTheme: 'dark' }, (l) => {
-      games = l.sfaGames || []; puzzles = l.sfaPuzzles || []; streak = l.sfaStreak || {}; rep = l.sfaRep || {}; activity = l.sfaActivity || {}; patterns = l.sfaMistakePatterns || {};
+    chrome.storage.local.get({ sfaGames: [], sfaPuzzles: [], sfaStreak: {}, sfaRep: {}, sfaActivity: {}, sfaMistakePatterns: {}, sfaRegretCount: 0, ccTheme: 'dark' }, (l) => {
+      games = l.sfaGames || []; puzzles = l.sfaPuzzles || []; streak = l.sfaStreak || {}; rep = l.sfaRep || {}; activity = l.sfaActivity || {}; patterns = l.sfaMistakePatterns || {}; regretCount = l.sfaRegretCount || 0;
       document.documentElement.classList.toggle('light-mode', l.ccTheme === 'light');
       render();
     });
   }
-  chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && (c.sfaGames || c.sfaRep || c.sfaPuzzles || c.sfaStreak || c.sfaActivity || c.sfaMistakePatterns)) load(); });
+  chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && (c.sfaGames || c.sfaRep || c.sfaPuzzles || c.sfaStreak || c.sfaActivity || c.sfaMistakePatterns || c.sfaRegretCount)) load(); });
   const dayStr = (d) => d.toISOString().slice(0, 10);
 
   const mine = (g) => (g.acc ? g.acc[g.side] : null);
@@ -54,7 +54,8 @@
       card('🏆', 'Best game', f1(best), best == null ? 'No games yet' : 'Highest accuracy', '') +
       card('♟', 'Games reviewed', String(list.length), list.length ? `${wins}W · ${draws}D · ${losses}L` : 'Open a game and press Review', '') +
       card('📅', 'Day streak', String(dayLive), dayLive ? `Solve a puzzle or review a game today to keep it` : `Solve a puzzle or review a game to start one`, dayLive > 0 ? 'hot' : '') +
-      card('🔥', 'Puzzle streak', String(streak.cur || 0), `Best ${streak.best || 0} · ${solved}/${puzzles.length} solved`, (streak.cur || 0) > 0 ? 'hot' : '');
+      card('🔥', 'Puzzle streak', String(streak.cur || 0), `Best ${streak.best || 0} · ${solved}/${puzzles.length} solved`, (streak.cur || 0) > 0 ? 'hot' : '') +
+      card('😬', 'Regret moves', String(regretCount), regretCount ? 'Times you hovered a bad square, then played it anyway' : 'None yet — nice discipline', regretCount ? 'down' : '');
     $('heat').innerHTML = heatmap();
     $('patterns').innerHTML = patternsHtml();
     $('timepressure').innerHTML = timePressureHtml();

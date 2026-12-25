@@ -586,6 +586,10 @@ html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 
 }
 .sfa-fx .sfa-hv-wait b { background: rgba(255, 255, 255, 0.45); box-shadow: none; animation: sfa-hv-wait 0.8s ease-in-out infinite alternate; }
 @keyframes sfa-hv-wait { to { opacity: 0.25; transform: scale(0.7); } }
+/* pre-move danger radar: instant (pre-engine) warning that a square hangs the piece outright */
+.sfa-fx .sfa-hv-danger b { background: rgba(250, 65, 45, 0.88); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 12px rgba(250, 65, 45, 0.85), 0 2px 3px rgba(0, 0, 0, 0.35); animation: sfa-hv-danger-pulse 0.7s ease-in-out infinite alternate; }
+@keyframes sfa-hv-danger-pulse { to { transform: scale(1.18); } }
+.sfa-fx .sfa-hv-danger em { background: rgba(250, 65, 45, 0.92); }
 .sfa-fx .sfa-hv em {
   position: absolute;
   left: 50%; bottom: 3%;

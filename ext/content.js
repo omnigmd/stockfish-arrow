@@ -1653,7 +1653,8 @@
     const timing = best ? moveTimingVerdict() : null;
     const timingTxt = timing === 'settled' ? ' · ✅ good time to move' : timing === 'shifting' ? ' · 🤔 still shifting — worth more time' : '';
     const ratedTxt = settings.hintMode === 'rated' ? ` · 🎯 ~${settings.hintElo || 1200}-rated move` : '';
-    $d('.sfa-opts-depth').textContent = !settings.enabled ? 'Engine off' : `depth=${best ? best.depth : 0} | ${engineName}${timingTxt}${ratedTxt}`;
+    const regretTxt = regretThisGame > 0 ? ` · 😬 ${regretThisGame} regret move${regretThisGame === 1 ? '' : 's'}` : '';
+    $d('.sfa-opts-depth').textContent = !settings.enabled ? 'Engine off' : `depth=${best ? best.depth : 0} | ${engineName}${timingTxt}${ratedTxt}${regretTxt}`;
     dock.classList.toggle('sfa-off', !settings.enabled);
 
     // blunder guard alert — shown above every tab, since it needs to be seen whatever you're looking at
@@ -1791,6 +1792,34 @@
       for (const m of g.moves({ verbose: true })) { g.move(m); const hit = g.fen().split(' ').slice(0, 2).join(' ') === want; g.undo(); if (hit) return m.san; }
     } catch (_) {}
     return null;
+  }
+  function moveFromTo(a, b) {
+    try {
+      const g = new Chess(a), want = b.split(' ').slice(0, 2).join(' ');
+      for (const m of g.moves({ verbose: true })) { g.move(m); const hit = g.fen().split(' ').slice(0, 2).join(' ') === want; g.undo(); if (hit) return m; }
+    } catch (_) {}
+    return null;
+  }
+  // ---------------------------------------------------------------- post-move regret counter
+  // If you hovered a square (Hover Preview) that the engine graded as a mistake/blunder, then
+  // went ahead and played that exact move anyway, that's a "regret" move: you'd already been
+  // shown it was bad. This can only be caught live (it depends on what you actually hovered over
+  // this session), so it's tracked here rather than being derivable from a post-game Game Review.
+  let regretCount = 0, regretThisGame = 0;
+  chrome.storage.local.get({ sfaRegretCount: 0 }, (l) => { regretCount = l.sfaRegretCount || 0; });
+  function bumpRegret() {
+    regretCount++; regretThisGame++;
+    chrome.storage.local.set({ sfaRegretCount: regretCount });
+  }
+  function checkRegret(prevFen, mv) {
+    if (!mv) return;
+    const cached = hov.cache.get(prevFen + mv.from);
+    if (!cached || !cached.length) return;
+    const uci = mv.from + mv.to + (mv.promotion || '');
+    const played = cached.find((l) => l.pv && l.pv[0] && l.pv[0].slice(0, 4) === uci.slice(0, 4));
+    if (!played) return;
+    const top = Math.max(...cached.map(stmWin));
+    if (top - stmWin(played) >= 10) bumpRegret();
   }
   // Judges the move you just made, the instant the post-move search is deep enough to trust —
   // this can only ever run after the move has already gone to the board (and the opponent/server),
@@ -2232,6 +2261,33 @@
     const fen = pos.fen;
     hov.timer = setTimeout(() => hoverRun(fen, sq), 160);
   }, { passive: true });
+  // ---- instant "danger radar": before the engine even weighs in, flag destination squares that
+  // would leave the moving piece hanging for free (or in a trade it loses on). Pure geometry via
+  // chess.js's own attackers/isAttacked, so it's ready the instant you pick up a piece.
+  const DANGER_VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  function dangerSquares(fen, sq) {
+    const danger = new Set();
+    let base;
+    try { base = new Chess(fen); } catch (_) { return danger; }
+    const piece = base.get(sq);
+    if (!piece) return danger;
+    let moves = [];
+    try { moves = base.moves({ square: sq, verbose: true }); } catch (_) {}
+    for (const m of moves) {
+      let g2, mv;
+      try { g2 = new Chess(fen); mv = g2.move({ from: m.from, to: m.to, promotion: m.promotion }); } catch (_) { continue; }
+      if (!mv) continue;
+      const opp = mv.color === 'w' ? 'b' : 'w';
+      const to = m.to;
+      if (!g2.isAttacked(to, opp)) continue;
+      const defended = g2.isAttacked(to, mv.color);
+      const movedVal = DANGER_VAL[piece.type] || 0;
+      let cheapestAttacker = Infinity;
+      for (const a of g2.attackers(to, opp)) { const ap = g2.get(a); if (ap) cheapestAttacker = Math.min(cheapestAttacker, DANGER_VAL[ap.type] ?? 0); }
+      if (!defended || cheapestAttacker < movedVal) danger.add(to);
+    }
+    return danger;
+  }
   async function hoverRun(fen, sq) {
     const key = fen + sq;
     let res = hov.cache.get(key);
@@ -2240,7 +2296,8 @@
       try { moves = new Chess(fen).moves({ square: sq, verbose: true }); } catch (_) {}
       if (!moves.length) return;
       const ucis = [...new Set(moves.map((m) => m.from + m.to + (m.promotion ? 'q' : '')))];
-      hoverDraw(fen, sq, null, ucis);
+      const danger = dangerSquares(fen, sq);
+      hoverDraw(fen, sq, null, ucis, danger);
       const r = await runJob({ fen, depth: 10, multipv: ucis.length, searchmoves: ucis, timeout: 8000 });
       res = Object.values(r.lines).filter((l) => l.pv && l.pv[0]);
       if (res.length) hov.cache.set(key, res);
@@ -2248,14 +2305,17 @@
     }
     if (hov.sq === sq && pos && pos.fen === fen) hoverDraw(fen, sq, res);
   }
-  function hoverDraw(fen, sq, res, pendingUcis) {
+  function hoverDraw(fen, sq, res, pendingUcis, danger) {
     if (!ensureFxLayer()) return;
     let html = '';
     const stmW = stmOf(fen) === 'w' ? 1 : -1;
     let g = null;
     try { g = new Chess(fen); } catch (_) {}
     if (!res) {
-      for (const u of pendingUcis) { const b = squareBox(u.slice(2, 4)); html += `<i class="sfa-hv sfa-hv-wait" style="left:${b.left}%;top:${b.top}%"><b></b></i>`; }
+      for (const u of pendingUcis) {
+        const to = u.slice(2, 4), b = squareBox(to), isDanger = danger && danger.has(to);
+        html += `<i class="sfa-hv sfa-hv-wait${isDanger ? ' sfa-hv-danger' : ''}" style="left:${b.left}%;top:${b.top}%"><b></b>${isDanger ? '<em>⚠ hangs</em>' : ''}</i>`;
+      }
     } else {
       const top = Math.max(...res.map(stmWin), stmWin(lines[1]));
       const sorted = [...res].sort((a, b) => stmWin(b) - stmWin(a));
@@ -3140,6 +3200,8 @@
     } else {
       pendingGuard = null;
     }
+    if (prevPos && placementOf(next.fen) === START) regretThisGame = 0; // a fresh game started
+    if (prevPos && prevPos.stm === myColorGuess()) { try { checkRegret(prevPos.fen, moveFromTo(prevPos.fen, next.fen)); } catch (_) {} }
     blunderAlert = null;
     pos = next;
     dock.dataset.fen = pos.fen;
