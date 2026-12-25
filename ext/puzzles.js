@@ -12,6 +12,9 @@
   const TAG_ICON = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥', discoveredAttack: '👁️' };
 
   const GAME = new URLSearchParams(location.search).get('game');
+  const RUSH = new URLSearchParams(location.search).get('rush') === '1';
+  const RUSH_SECONDS = 90, RUSH_COUNT = 5;
+  let rushQueue = [], rushActive = false, rushSolved = 0, rushTimerEl, rushDeadline = 0, rushTick = 0;
   let all = [], filter = GAME ? 'game' : 'all', idx = 0;
   // a simple Leitner-box spaced-repetition schedule: solve it right on the first try and it moves
   // up a box (further out before it's due again); get it wrong and it drops back to box 0, due
@@ -70,7 +73,7 @@
     chrome.storage.local.get({ sfaPuzzles: [] }, (l) => { all = l.sfaPuzzles || []; cb && cb(); });
   }
   const saveAll = () => chrome.storage.local.set({ sfaPuzzles: all });
-  const shown = () => (filter === 'unsolved' ? all.filter((p) => !p.solved) : filter === 'due' ? all.filter((p) => (p.due || 0) <= Date.now()) : filter === 'game' ? all.filter((p) => p.gk === GAME) : all);
+  const shown = () => rushActive ? rushQueue : (filter === 'unsolved' ? all.filter((p) => !p.solved) : filter === 'due' ? all.filter((p) => (p.due || 0) <= Date.now()) : filter === 'game' ? all.filter((p) => p.gk === GAME) : all);
 
   // ------------------------------------------------------------ board
   function sqXY(sq) {
@@ -186,6 +189,29 @@
     if (!m) { draw(); return; }
     lastMove = m;
     const uci = m.from + m.to + (m.promotion || '');
+    const correct = uci === want || (uci.slice(0, 4) === want.slice(0, 4) && !want[4]);
+    if (rushActive) {
+      sfx(m);
+      setTimeout(() => SKIN && SKIN.play(correct ? 'correct' : 'wrong'), 180);
+      puzzle.tries = (puzzle.tries || 0) + 1;
+      if (correct) {
+        rushSolved++;
+        puzzle.solved = (puzzle.solved || 0) + 1;
+        if (puzzle.tries === 1) scheduleSolved(puzzle);
+        saveAll();
+        onSolved();
+      } else {
+        scheduleWrong(puzzle);
+        saveAll();
+        onWrong();
+      }
+      state = correct ? 'right' : 'wrong';
+      draw();
+      setStatus(correct ? 'right' : 'wrong', correct ? 'Solved!' : `Not quite`, correct ? '' : `${puzzle.bestSan} was it.`);
+      renderRushHud();
+      open.t = setTimeout(() => { if (idx + 1 >= rushQueue.length) endRush(); else open(idx + 1); }, 550);
+      return;
+    }
     if (uci === want || (uci.slice(0, 4) === want.slice(0, 4) && !want[4])) {
       state = 'right';
       sfx(m);
@@ -325,7 +351,71 @@
     $('fGame').hidden = false;
     for (const x of $('filter').children) x.classList.toggle('on', x.dataset.v === 'game');
   }
+
+  // ------------------------------------------------------------ Daily Puzzle Rush
+  // A short timed sprint through a handful of puzzles, launched from the popup. Prioritizes
+  // puzzles that are due for spaced-repetition review, then anything unsolved, then just fills
+  // in from the full set so there's always something to play even on a clean slate.
+  function buildRushQueue() {
+    const now = Date.now();
+    const due = all.filter((p) => (p.due || 0) <= now);
+    const unsolved = all.filter((p) => !p.solved && !due.includes(p));
+    const rest = all.filter((p) => !due.includes(p) && !unsolved.includes(p));
+    const pool = [...due, ...unsolved, ...rest];
+    // shuffle lightly within the pool so a rush doesn't always start with the exact same puzzle
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    return pool.slice(0, RUSH_COUNT);
+  }
+  function renderRushHud() {
+    const left = Math.max(0, Math.ceil((rushDeadline - Date.now()) / 1000));
+    $('rushTimer').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    $('rushProgress').textContent = `${rushSolved}/${rushQueue.length} solved`;
+    $('rushHud').classList.toggle('low', left <= 15);
+  }
+  function endRush() {
+    if (!rushActive) return;
+    rushActive = false;
+    clearInterval(rushTick);
+    clearTimeout(open.t);
+    const total = rushQueue.length;
+    const ms = RUSH_SECONDS * 1000 - Math.max(0, rushDeadline - Date.now());
+    chrome.storage.local.get({ sfaRushLog: [] }, (l) => {
+      const log = l.sfaRushLog || [];
+      log.unshift({ date: Date.now(), solved: rushSolved, total, ms });
+      chrome.storage.local.set({ sfaRushLog: log.slice(0, 60) });
+    });
+    $('rushHud').hidden = true;
+    puzzle = null;
+    game = new Chess();
+    state = 'empty';
+    draw();
+    const pct = total ? Math.round((rushSolved / total) * 100) : 0;
+    setStatus(pct >= 80 ? 'right' : '', 'Rush over!', `Solved ${rushSolved} of ${total} (${pct}%). Close this tab, or refresh to run another.`);
+    $('info').innerHTML = `<div class="info-row"><span>Nice work — head back to the popup to start another rush, or keep practicing below.</span></div>`;
+    rushActive = false;
+    filter = 'all';
+    renderList();
+  }
+  function startRush() {
+    rushQueue = buildRushQueue();
+    if (!rushQueue.length) {
+      setStatus('', 'No puzzles yet', 'Run a Game Review on Chess.com or Lichess first — your mistakes become puzzles here, and those are what Rush mode draws from.');
+      return;
+    }
+    rushActive = true;
+    rushSolved = 0;
+    rushDeadline = Date.now() + RUSH_SECONDS * 1000;
+    $('rushHud').hidden = false;
+    renderRushHud();
+    rushTick = setInterval(() => {
+      renderRushHud();
+      if (Date.now() >= rushDeadline) endRush();
+    }, 250);
+    open(0);
+  }
+
   load(() => {
+    if (RUSH) { startRush(); return; }
     const want = location.hash.slice(1);
     const i = want ? shown().findIndex((p) => p.id === want) : 0;
     open(Math.max(0, i));

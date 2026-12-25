@@ -125,3 +125,9 @@ nav a:hover { color: var(--bold); }
 .sk.bump b { animation: bump .5s cubic-bezier(.3,1.6,.5,1); }
 @keyframes fire { 0%,100% { transform: scale(1) rotate(-4deg); } 50% { transform: scale(1.18) rotate(4deg); } }
 @keyframes bump { from { transform: scale(1.7); } }
+
+/* Daily Puzzle Rush HUD */
+.rush-hud { display: flex; align-items: center; justify-content: space-between; margin: 16px 16px 0; padding: 10px 14px; border-radius: 5px; background: linear-gradient(#81b64c, #5d9948); color: #fff; font-weight: 800; }
+.rush-hud #rushTimer { font-size: 18px; font-variant-numeric: tabular-nums; }
+.rush-hud #rushProgress { font-size: 13px; opacity: .9; }
+.rush-hud.low { background: linear-gradient(#fa412d, #c62c1c); }

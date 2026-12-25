@@ -20,7 +20,7 @@
   const SITE_OVERRIDE_KEYS = ['arrowTheme', 'panelTheme', 'naturalStyle', 'hintMode', 'hintElo', 'bestColor', 'arrowMode'];
   const DEFAULTS = {
     enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true, opponentScouting: true, moveTiming: true,
-    hintMode: 'full', hintElo: 1200, hover: true, trainer: true, sounds: true, speakBlunders: false, reviewDepth: 12,
+    hintMode: 'full', hintElo: 1200, hover: true, trainer: true, sounds: true, speakBlunders: false, reviewDepth: 12, commentary: 'off', commentaryStyle: 'classic',
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
   // ---------------------------------------------------------------- regional opening picker
@@ -1656,6 +1656,7 @@
     const regretTxt = regretThisGame > 0 ? ` · 😬 ${regretThisGame} regret move${regretThisGame === 1 ? '' : 's'}` : '';
     $d('.sfa-opts-depth').textContent = !settings.enabled ? 'Engine off' : `depth=${best ? best.depth : 0} | ${engineName}${timingTxt}${ratedTxt}${regretTxt}`;
     dock.classList.toggle('sfa-off', !settings.enabled);
+    broadcastLive(best);
 
     // blunder guard alert — shown above every tab, since it needs to be seen whatever you're looking at
     const ba = $d('.sfa-bg-alert');
@@ -1831,13 +1832,21 @@
     if (!g || !lines[1] || !pos) return;
     const postWinForMover = 100 - stmWin(lines[1]);
     const lossPct = g.preWin - postWinForMover;
+    if (settings.commentary === 'all') {
+      const san = playedBetween(g.fenBefore, pos.fen);
+      if (san) {
+        const best = uciToSan(g.fenBefore, g.bestPv);
+        const cls = san === best ? 'best' : lossPct < 2 ? 'excellent' : lossPct < 5 ? 'good' : lossPct < 10 ? 'inaccuracy' : lossPct < 20 ? 'mistake' : 'blunder';
+        commentate(cls, san);
+      }
+    }
     if (lossPct < BLUNDER_GUARD_LOSS) return;
     const playedSan = playedBetween(g.fenBefore, pos.fen);
     const bestSan = uciToSan(g.fenBefore, g.bestPv);
     if (!playedSan || playedSan === bestSan) return; // same move as best — not actually a blunder
     blunderAlert = { lossPct: Math.round(lossPct), bestSan, playedSan };
     chime('blunder');
-    speakBlunder(blunderAlert);
+    if (settings.commentary !== 'all') speakBlunder(blunderAlert); // commentary mode already spoke for this move above
     clearTimeout(blunderDismiss);
     blunderDismiss = setTimeout(() => { blunderAlert = null; render(); }, 9000);
     render();
@@ -1860,6 +1869,9 @@
   }
   function extraHtml() {
     let h = '';
+    if (commentaryLine && Date.now() - commentaryLine.t < 7000) {
+      h += `<div class="sfa-x sfa-x-commentary"><span class="sfa-x-ic">${CLASS_ICON[commentaryLine.cls] || '🎙️'}</span><div><b>${esc(commentaryLine.playedSan || '')}</b><span>${esc(commentaryLine.text)}</span></div></div>`;
+    }
     if (scoutCard) {
       const rec = `${scoutCard.wins}W ${scoutCard.losses}L${scoutCard.draws ? ` ${scoutCard.draws}D` : ''}`;
       const accTxt = scoutCard.avgAcc != null ? ` · your avg accuracy ${scoutCard.avgAcc.toFixed(1)}` : '';
@@ -2026,6 +2038,65 @@
     dimEls = want;
   }
 
+  // ---------------------------------------------------------------- commentary mode
+  // Original flavor-text banks per style, keyed by the same move-quality buckets Game Review
+  // uses. No real commentator is named or imitated — these are just different voices for the
+  // same underlying judgment the engine already makes.
+  const FLAVOR = {
+    classic: {
+      best: ["The best move on the board.", "Right on the top engine choice."],
+      excellent: ["Excellent — barely off the top choice.", "Very precise."],
+      good: ["A solid, reasonable move.", "Keeps things balanced."],
+      inaccuracy: ["A slight inaccuracy there.", "That wasn't quite the most precise option."],
+      mistake: ["That's a mistake — some advantage slips away.", "This gives some of it back."],
+      blunder: ["A blunder — that changes the evaluation a lot.", "That one really hurts."],
+    },
+    dramatic: {
+      best: ["Ice in the veins — the engine's own pick!", "Textbook precision, right there!"],
+      excellent: ["So close to perfection!", "A hair's breadth from the very best!"],
+      good: ["Steady hands, steady nerves.", "Keeping the ship right on course."],
+      inaccuracy: ["Oof, a small stumble there.", "The tension creeps in..."],
+      mistake: ["Oh no — the position slips!", "A costly step in the wrong direction!"],
+      blunder: ["DISASTER! What a turn of events!", "The wheels have come off, just like that!"],
+    },
+    deadpan: {
+      best: ["Yes. That one.", "Correct, apparently."],
+      excellent: ["Acceptable.", "Nearly flawless, for what that's worth."],
+      good: ["Sure. Why not.", "A move was made."],
+      inaccuracy: ["Eh.", "Could be worse."],
+      mistake: ["That happened.", "Not great. Not terrible."],
+      blunder: ["Well.", "That's one way to lose material."],
+    },
+    annotator: {
+      best: ["The engine's top choice — principled and precise.", "Correct, and clearly so."],
+      excellent: ["A fine, near-optimal try.", "Only a whisker off the very best."],
+      good: ["A reasonable, solid continuation.", "Keeps the position in balance."],
+      inaccuracy: ["?! Slightly imprecise.", "?! A small concession."],
+      mistake: ["? A real error creeps in here.", "? This hands back the advantage."],
+      blunder: ["?? A serious blunder.", "?? This should be close to losing now."],
+    },
+  };
+  let commentaryLine = null;
+  function commentate(cls, playedSan) {
+    const bank = FLAVOR[settings.commentaryStyle] || FLAVOR.classic;
+    const lines = bank[cls];
+    if (!lines || !lines.length) return;
+    const text = lines[Math.floor(Math.random() * lines.length)];
+    commentaryLine = { cls, text, playedSan, t: Date.now() };
+    if (settings.speakBlunders) {
+      try {
+        if ('speechSynthesis' in window) {
+          const u = new SpeechSynthesisUtterance(`${playedSan || ''}. ${text}`);
+          u.rate = 1.05;
+          u.volume = 0.9;
+          speechSynthesis.cancel();
+          speechSynthesis.speak(u);
+        }
+      } catch (_) {}
+    }
+    setTimeout(render, 10);
+  }
+
   // ---------------------------------------------------------------- sounds
   let actx = null;
   // Blunder Guard's banner already gets your attention visually; this reads it out loud too, for
@@ -2110,6 +2181,26 @@
     if (winner !== myColorGuess()) return;
     winFiredKey = fen;
     playWinVideo();
+  }
+
+  // ---------------------------------------------------------------- stream overlay (OBS)
+  // Writes the current eval/best-move/accuracy state to local storage, throttled, for the
+  // overlay.html page to pick up live (via chrome.storage.onChanged) and render as a transparent,
+  // window-capture-friendly broadcast graphic. Cheap to always keep current — only overlay.html
+  // ever reads it, so there's no cost when nobody has that page open.
+  let lastBroadcast = 0;
+  function broadcastLive(best) {
+    const now = Date.now();
+    if (now - lastBroadcast < 400) return;
+    lastBroadcast = now;
+    if (!pos || !settings.enabled || !best || !best.pv || !best.pv[0]) { chrome.storage.local.set({ sfaLiveBroadcast: null }); return; }
+    const sc = whiteScore(best, pos.stm);
+    let bestSan = '';
+    try { bestSan = uciToSan(pos.fen, best.pv[0]); } catch (_) {}
+    chrome.storage.local.set({ sfaLiveBroadcast: {
+      t: now, fen: pos.fen, stm: pos.stm, cp: sc.cp, mate: sc.mate, depth: best.depth,
+      bestSan, engineName, opening: openingName || '', site: SITE,
+    } });
   }
 
   // ---------------------------------------------------------------- hint levels

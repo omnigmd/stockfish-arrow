@@ -1,11 +1,11 @@
 // Stockfish Arrow v7.2 — popup (styled like Chess.com's settings, follows your Chess.com theme)
 const DEFAULTS = {
   enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true, opponentScouting: true, moveTiming: true,
-  hintMode: 'full', hintElo: 1200, hover: true, trainer: true, sounds: true, speakBlunders: false, reviewDepth: 12,
+  hintMode: 'full', hintElo: 1200, hover: true, trainer: true, sounds: true, speakBlunders: false, reviewDepth: 12, commentary: 'off', commentaryStyle: 'classic',
   arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
 };
 const SWITCHES = ['enabled', 'showEval', 'explain', 'threats', 'hover', 'trainer', 'sounds', 'fxComet', 'fxSparkles', 'fxGhost', 'fxOutline', 'fxBoard', 'fxSound', 'winVideo', 'clockAwareness', 'blunderGuard', 'opponentScouting', 'moveTiming', 'speakBlunders'];
-const SELECTS = { multipv: Number, side: String, hintMode: String, reviewDepth: Number, arrowTheme: String, panelTheme: String, naturalStyle: String, arrowMode: String };
+const SELECTS = { multipv: Number, side: String, hintMode: String, reviewDepth: Number, arrowTheme: String, panelTheme: String, naturalStyle: String, arrowMode: String, commentary: String, commentaryStyle: String };
 const $ = (id) => document.getElementById(id);
 
 // Clear the "what's new" toolbar badge (if any) the moment the popup opens.
@@ -87,6 +87,7 @@ function setSwatch(c) {
 
 function setHintElo(v) { const el = $('hintElo'); el.value = v; el.style.setProperty('--p', ((v - 400) / (2800 - 400)) * 100 + '%'); $('hintEloOut').textContent = v; }
 function syncHintEloRow(mode) { $('hintEloRow').hidden = mode !== 'rated'; }
+function syncCommentaryRow(mode) { $('commentaryStyleRow').hidden = mode !== 'all'; }
 
 chrome.storage.sync.get(DEFAULTS, (s) => {
   for (const k of SWITCHES) $(k).checked = s[k] !== false;
@@ -96,12 +97,14 @@ chrome.storage.sync.get(DEFAULTS, (s) => {
   setVol(s.fxVol ?? 70);
   setHintElo(s.hintElo ?? 1200);
   syncHintEloRow(s.hintMode);
+  syncCommentaryRow(s.commentary);
 });
 
 for (const k of SWITCHES) $(k).addEventListener('change', (e) => save({ [k]: e.target.checked }));
 for (const k in SELECTS) $(k).addEventListener('change', (e) => {
   save({ [k]: SELECTS[k](e.target.value) });
   if (k === 'hintMode') syncHintEloRow(e.target.value);
+  if (k === 'commentary') syncCommentaryRow(e.target.value);
 });
 $('depth').addEventListener('change', (e) => save({ depth: +e.target.value }));
 $('hintElo').addEventListener('input', (e) => { setHintElo(+e.target.value); save({ hintElo: +e.target.value }); });
@@ -170,6 +173,21 @@ $('scanBtn').addEventListener('click', async () => {
 $('openPuzzles').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('puzzles.html') }));
 $('openStats').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('stats.html') }));
 $('openEndgames').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('endgames.html') }));
+$('openRush').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('puzzles.html') + '?rush=1' }));
+$('openOverlay').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('overlay.html') }));
+// the download site's own paste-FEN/PGN analysis board — fully responsive, works on a phone
+// with no extension installed, so it's the real "mobile companion" rather than a new page to maintain
+$('openMobile').addEventListener('click', () => chrome.tabs.create({ url: 'https://omnigmd.github.io/stockfish-arrow/#review' }));
+chrome.storage.local.get({ sfaRushLog: [] }, (l) => {
+  const log = l.sfaRushLog || [];
+  if (!log.length) return;
+  const today = new Date().toDateString();
+  const todays = log.filter((r) => new Date(r.date).toDateString() === today);
+  const best = log.reduce((a, b) => (b.solved > a.solved ? b : a), log[0]);
+  $('rushSub').textContent = todays.length
+    ? `Today: ${Math.max(...todays.map((r) => r.solved))}/${todays[0].total} · Best ever: ${best.solved}/${best.total}`
+    : `Best ever: ${best.solved}/${best.total} · Play today's rush`;
+});
 
 // region/opening picker (stored in local, like the other one-off keys content.js reads directly).
 // Searches the full ~3,300-entry opening database (name or ECO code) plus the country/state list
@@ -226,4 +244,5 @@ chrome.storage.onChanged.addListener((c, area) => {
   if (c.bestColor) setSwatch(c.bestColor.newValue);
   if (c.hintElo) setHintElo(c.hintElo.newValue);
   if (c.hintMode) syncHintEloRow(c.hintMode.newValue);
+  if (c.commentary) syncCommentaryRow(c.commentary.newValue);
 });

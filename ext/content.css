@@ -872,6 +872,9 @@ html.light-mode #sfa-dock, body.light-mode #sfa-dock { --sfa-shimmer: rgba(255, 
 #sfa-dock .sfa-x-tb .sfa-x-ic { background: #2f87b8; }
 #sfa-dock .sfa-x-scout { background: linear-gradient(90deg, rgba(38, 194, 163, 0.22), rgba(38, 194, 163, 0.06)); box-shadow: inset 0 0 0 1px rgba(38, 194, 163, 0.3); }
 #sfa-dock .sfa-x-scout .sfa-x-ic { background: #1f9d82; }
+#sfa-dock .sfa-x-commentary { background: linear-gradient(90deg, rgba(167, 139, 250, 0.22), rgba(167, 139, 250, 0.06)); box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.32); animation: sfa-card-in 0.3s ease-out both; }
+#sfa-dock .sfa-x-commentary .sfa-x-ic { background: #6d5bd0; }
+#sfa-dock .sfa-x-commentary span { font-style: italic; }
 #sfa-dock .sfa-x-warn { background: linear-gradient(90deg, rgba(247, 198, 49, 0.24), rgba(247, 198, 49, 0.06)); box-shadow: inset 0 0 0 1px rgba(247, 198, 49, 0.35); }
 #sfa-dock .sfa-x-warn .sfa-x-ic { background: #c99a1c; }
 #sfa-dock .sfa-x-rep .sfa-x-ic { background: #a88865; }

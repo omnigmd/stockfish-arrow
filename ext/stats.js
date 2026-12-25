@@ -35,6 +35,25 @@
     return '';
   }
 
+  // ---- achievement badges: lifetime milestones, computed from everything stored, not just the
+  // date range currently shown above. Each `check` reads the live module-level state directly.
+  const ACHIEVEMENTS = [
+    { ic: '🎓', t: 'First Review', d: 'Review your first game', check: () => games.length >= 1 },
+    { ic: '💯', t: 'Century Club', d: 'Review 100 games', check: () => games.length >= 100 },
+    { ic: '💎', t: 'Sharp Eye', d: 'Find a brilliant move', check: () => games.some((g) => g.counts && g.counts[g.side] && g.counts[g.side].brilliant > 0) },
+    { ic: '🏅', t: 'Flawless', d: 'Score 95+ accuracy in a game', check: () => games.some((g) => mine(g) != null && mine(g) >= 95) },
+    { ic: '🧩', t: 'Puzzle Rookie', d: 'Solve 10 puzzles', check: () => puzzles.filter((p) => p.solved).length >= 10 },
+    { ic: '🧠', t: 'Puzzle Master', d: 'Solve 100 puzzles', check: () => puzzles.filter((p) => p.solved).length >= 100 },
+    { ic: '🔥', t: 'On Fire', d: 'Hit a 10-puzzle solve streak', check: () => (streak.best || 0) >= 10 },
+    { ic: '📅', t: 'Creature of Habit', d: 'Keep a 7-day activity streak', check: () => (streak.day || 0) >= 7 },
+    { ic: '🔱', t: 'Motif Hunter', d: 'Rack up 20 tracked tactical motifs', check: () => Object.values(patterns).reduce((a, b) => a + b, 0) >= 20 },
+    { ic: '📖', t: 'Bookworm', d: 'Save 10 moves to your repertoire', check: () => Object.keys(rep).length >= 10 },
+    { ic: '🧘', t: 'Ice in Your Veins', d: 'Review 20 games with zero regret moves', check: () => games.length >= 20 && regretCount === 0 },
+  ];
+  function achievementsHtml() {
+    return ACHIEVEMENTS.map((a) => `<div class="ach${a.check() ? ' on' : ''}"><div class="ach-ic">${a.ic}</div><div class="ach-t">${esc(a.t)}</div><div class="ach-d">${esc(a.d)}</div></div>`).join('');
+  }
+
   function render() {
     const list = range ? games.slice(0, range) : games;
     $('heroSub').textContent = games.length
@@ -59,6 +78,9 @@
     $('heat').innerHTML = heatmap();
     $('patterns').innerHTML = patternsHtml();
     $('timepressure').innerHTML = timePressureHtml();
+    const achEarned = ACHIEVEMENTS.filter((a) => a.check()).length;
+    $('achHint').textContent = `${achEarned}/${ACHIEVEMENTS.length} earned`;
+    $('achievements').innerHTML = achievementsHtml();
     // ---- trend
     $('trend').innerHTML = trend(list.slice().reverse());
     // ---- move quality

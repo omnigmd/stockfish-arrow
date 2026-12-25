@@ -349,6 +349,18 @@
       <span class="name">Endgame Drills</span>
       <button type="button" class="pbtn" id="openEndgames">Open</button>
     </div>
+    <div class="row">
+      <label class="name" for="openRush">Daily Puzzle Rush<small id="rushSub">5 puzzles, 90 seconds — beat your best</small></label>
+      <button type="button" class="pbtn" id="openRush">Start</button>
+    </div>
+    <div class="row">
+      <label class="name" for="openOverlay">Stream Overlay<small>For OBS: open this in a tab, then Window Capture it</small></label>
+      <button type="button" class="pbtn" id="openOverlay">Open</button>
+    </div>
+    <div class="row">
+      <label class="name" for="openMobile">Mobile Companion<small>The web analysis board — paste a FEN/PGN and analyze on your phone, no install</small></label>
+      <button type="button" class="pbtn" id="openMobile">Open</button>
+    </div>
   </div>
 
   <div class="sec">
@@ -436,10 +448,23 @@
     </div>
     <p class="sfa-note">This can only react after your move has already gone to the board — a browser extension can't stop a move before it reaches the game, only flag it the moment the engine confirms it was bad (usually a second or two later).</p>
     <div class="row">
-      <label class="name" for="speakBlunders">Speak Blunder Alerts<small>Read the Blunder Guard alert out loud, in case you're not looking at the tab</small></label>
+      <label class="name" for="speakBlunders">Speak Alerts Aloud<small>Read Blunder Guard alerts — and Commentary Mode lines, if it's on — out loud</small></label>
       <div class="switch"><input type="checkbox" id="speakBlunders"><label for="speakBlunders"><span></span></label></div>
     </div>
     <p class="sfa-note">Off by default since it's a bigger interruption than the usual sound cue. Uses your browser's built-in text-to-speech voice.</p>
+    <div class="row">
+      <label class="name" for="commentary">Commentary Mode<small>A short line of color commentary after every move, in a style you pick</small></label>
+      <select id="commentary"><option value="off">Off</option><option value="all">On</option></select>
+    </div>
+    <div class="row" id="commentaryStyleRow" hidden>
+      <label class="name" for="commentaryStyle">Commentary Style<small>Which voice the flavor-text lines are written in</small></label>
+      <select id="commentaryStyle">
+        <option value="classic">Classic</option>
+        <option value="dramatic">Dramatic</option>
+        <option value="deadpan">Deadpan</option>
+        <option value="annotator">Old-School Annotator</option>
+      </select>
+    </div>
     <div class="row">
       <label class="name" for="opponentScouting">Opponent Scouting<small>Show what you know about an opponent you've played before</small></label>
       <div class="switch"><input type="checkbox" id="opponentScouting"><label for="opponentScouting"><span></span></label></div>
