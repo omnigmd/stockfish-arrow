@@ -6,8 +6,8 @@
   'use strict';
   const Chess = globalThis.SFA_Chess;
   const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-  const LABEL = { hangingPiece: 'Free piece', fork: 'Fork', pin: 'Pin', skewer: 'Skewer', discoveredCheck: 'Discovered check' };
-  const ICON = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥' };
+  const LABEL = { hangingPiece: 'Free piece', fork: 'Fork', pin: 'Pin', skewer: 'Skewer', discoveredCheck: 'Discovered check', discoveredAttack: 'Discovered attack' };
+  const ICON = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥', discoveredAttack: '👁️' };
 
   function flat(board) {
     const out = [];
@@ -99,6 +99,30 @@
           if (s === kingSq) break;
         }
         if (passes) tags.add('discoveredCheck');
+      }
+    }
+
+    // ---- discovered attack: same idea as discovered check, but the piece revealed by the move
+    // now attacks a valuable or undefended enemy piece (not the king — that's discoveredCheck)
+    for (const ep of flat(board)) {
+      if (ep.color !== opp || ep.type === 'k') continue;
+      for (const p of flat(board)) {
+        if (p.color !== mover || p.square === to) continue;
+        if (p.type !== 'b' && p.type !== 'r' && p.type !== 'q') continue;
+        if (!g.attackers(ep.square, mover).includes(p.square)) continue;
+        const df = Math.sign(fileOf(ep.square) - fileOf(p.square)), dr = Math.sign(rankOf(ep.square) - rankOf(p.square));
+        if (df === 0 && dr === 0) continue;
+        let f = fileOf(p.square), r = rankOf(p.square), passes = false;
+        for (let i = 0; i < 8; i++) {
+          f += df; r += dr;
+          const s = sqOf(f, r);
+          if (!s) break;
+          if (s === from) { passes = true; break; }
+          if (s === ep.square) break;
+        }
+        if (!passes) continue;
+        const undefended = !g.isAttacked(ep.square, opp);
+        if (undefended || VAL[ep.type] >= VAL[p.type]) tags.add('discoveredAttack');
       }
     }
     return Array.from(tags);

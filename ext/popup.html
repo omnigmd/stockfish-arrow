@@ -198,6 +198,13 @@
   </div>
 
   <div class="sec">
+    <div class="row">
+      <label class="name" for="siteProfile">Customize for <span id="siteProfileHost">this site</span><span class="sub">Arrow style, theme, hints — different from your other sites</span></label>
+      <div class="switch"><input type="checkbox" id="siteProfile"><label for="siteProfile"><span></span></label></div>
+    </div>
+  </div>
+
+  <div class="sec">
     <div class="sec-title">Analysis</div>
     <div class="row">
       <label class="name" for="enabled">Analysis</label>
@@ -277,7 +284,12 @@
       <div class="select"><select id="hintMode">
         <option value="full">Right Away</option>
         <option value="hint">Hint First</option>
+        <option value="rated">Rating-Matched</option>
       </select></div>
+    </div>
+    <div class="row" id="hintEloRow" hidden>
+      <label class="name" for="hintElo">Match Rating<small>Shows the move a player around this rating would likely find — not always the engine's best</small></label>
+      <div class="vol"><input type="range" id="hintElo" min="400" max="2800" step="50" class="fx-vol"><output id="hintEloOut">1200</output></div>
     </div>
     <div class="row">
       <label class="name" for="hover">Hover Preview</label>
@@ -452,7 +464,9 @@
     </div>
   </div>
 
-  <div class="foot">Press <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> on the board to turn analysis on or off, and <kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> to show the move in hint mode. Drag the panel by its header; double-click it to snap back.</div>
+  <div class="foot">Press <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> on the board to turn analysis on or off, and <kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> to show the move in hint mode. Drag the panel by its header; double-click it to snap back.
+    <div style="margin-top:8px"><a href="https://omnigmd.github.io/stockfish-arrow/#v-changelog" id="whatsNew" target="_blank" rel="noopener" style="color:var(--color-text-subtle)">See what's new →</a></div>
+  </div>
 </div>
 <script src="lib/pieces.js"></script>
 <script src="lib/openings_full.js"></script>

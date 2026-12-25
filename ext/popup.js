@@ -1,13 +1,35 @@
 // Stockfish Arrow v7.2 — popup (styled like Chess.com's settings, follows your Chess.com theme)
 const DEFAULTS = {
   enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true, opponentScouting: true, moveTiming: true,
-  hintMode: 'full', hover: true, trainer: true, sounds: true, speakBlunders: false, reviewDepth: 12,
+  hintMode: 'full', hintElo: 1200, hover: true, trainer: true, sounds: true, speakBlunders: false, reviewDepth: 12,
   arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
 };
 const SWITCHES = ['enabled', 'showEval', 'explain', 'threats', 'hover', 'trainer', 'sounds', 'fxComet', 'fxSparkles', 'fxGhost', 'fxOutline', 'fxBoard', 'fxSound', 'winVideo', 'clockAwareness', 'blunderGuard', 'opponentScouting', 'moveTiming', 'speakBlunders'];
 const SELECTS = { multipv: Number, side: String, hintMode: String, reviewDepth: Number, arrowTheme: String, panelTheme: String, naturalStyle: String, arrowMode: String };
 const $ = (id) => document.getElementById(id);
-const save = (o) => chrome.storage.sync.set(o);
+
+// Clear the "what's new" toolbar badge (if any) the moment the popup opens.
+chrome.runtime.sendMessage({ type: 'seen-version' }).catch(() => {});
+
+// Per-site settings profile: a handful of look/feel settings (arrow style, theme, hints) can be
+// set differently per site. activeHost/siteProfileOn are filled in once the active tab is known
+// (see the IIFE below); until then, saves just go to the usual global settings.
+const SITE_OVERRIDE_KEYS = ['arrowTheme', 'panelTheme', 'naturalStyle', 'hintMode', 'hintElo', 'bestColor', 'arrowMode'];
+let activeHost = '', siteProfileOn = false;
+function saveSiteOverridePatch(patch) {
+  if (!siteProfileOn || !activeHost) return;
+  chrome.storage.sync.get({ sfaSiteOverrides: {} }, (l) => {
+    const all = l.sfaSiteOverrides || {};
+    all[activeHost] = { ...(all[activeHost] || {}), ...patch };
+    chrome.storage.sync.set({ sfaSiteOverrides: all });
+  });
+}
+const save = (o) => {
+  chrome.storage.sync.set(o);
+  const patch = {};
+  for (const k in o) if (SITE_OVERRIDE_KEYS.includes(k)) patch[k] = o[k];
+  if (Object.keys(patch).length) saveSiteOverridePatch(patch);
+};
 
 // Match the theme you last used on Chess.com (dark or light).
 function applyTheme(t) {
@@ -63,17 +85,26 @@ function setSwatch(c) {
   for (const b of $('bestColor').children) b.classList.toggle('on', b.dataset.c === (c || ''));
 }
 
+function setHintElo(v) { const el = $('hintElo'); el.value = v; el.style.setProperty('--p', ((v - 400) / (2800 - 400)) * 100 + '%'); $('hintEloOut').textContent = v; }
+function syncHintEloRow(mode) { $('hintEloRow').hidden = mode !== 'rated'; }
+
 chrome.storage.sync.get(DEFAULTS, (s) => {
   for (const k of SWITCHES) $(k).checked = s[k] !== false;
   for (const k in SELECTS) $(k).value = String(s[k]);
   setDepth(s.depth);
   setSwatch(s.bestColor);
   setVol(s.fxVol ?? 70);
+  setHintElo(s.hintElo ?? 1200);
+  syncHintEloRow(s.hintMode);
 });
 
 for (const k of SWITCHES) $(k).addEventListener('change', (e) => save({ [k]: e.target.checked }));
-for (const k in SELECTS) $(k).addEventListener('change', (e) => save({ [k]: SELECTS[k](e.target.value) }));
+for (const k in SELECTS) $(k).addEventListener('change', (e) => {
+  save({ [k]: SELECTS[k](e.target.value) });
+  if (k === 'hintMode') syncHintEloRow(e.target.value);
+});
 $('depth').addEventListener('change', (e) => save({ depth: +e.target.value }));
+$('hintElo').addEventListener('input', (e) => { setHintElo(+e.target.value); save({ hintElo: +e.target.value }); });
 function setVol(v) { const el = $('fxVol'); el.value = v; el.style.setProperty('--p', v + '%'); $('fxVolOut').textContent = v; }
 $('fxVol').addEventListener('input', (e) => { setVol(+e.target.value); save({ fxVol: +e.target.value }); });
 $('bestColor').addEventListener('click', (e) => {
@@ -90,12 +121,39 @@ $('bestColor').addEventListener('click', (e) => {
   try { host = new URL(url).hostname; } catch (_) {}
   const autoMatched = /(^|\.)lichess\.org$/.test(host) || /(^|\.)chess\.com$/.test(host);
   const unsupportedPage = /^(chrome|edge|about|chrome-extension):/.test(url) || /chromewebstore\.google\.com|chrome\.google\.com\/webstore/.test(url);
-  if (autoMatched || unsupportedPage || !tab) { $('activateWrap').style.display = 'none'; return; }
-  $('activateBtn').addEventListener('click', async () => {
-    const res = await chrome.runtime.sendMessage({ type: 'activate-here', tabId: tab.id }).catch((e) => ({ ok: false, error: String(e) }));
-    if (res && res.ok) { $('activateMsg').textContent = 'Activated — look for the dock on the page.'; }
-    else $('activateMsg').textContent = 'Couldn’t activate here: ' + ((res && res.error) || 'unknown error');
-  });
+  if (autoMatched || unsupportedPage || !tab) { $('activateWrap').style.display = 'none'; }
+  else {
+    $('activateBtn').addEventListener('click', async () => {
+      const res = await chrome.runtime.sendMessage({ type: 'activate-here', tabId: tab.id }).catch((e) => ({ ok: false, error: String(e) }));
+      if (res && res.ok) { $('activateMsg').textContent = 'Activated — look for the dock on the page.'; }
+      else $('activateMsg').textContent = 'Couldn’t activate here: ' + ((res && res.error) || 'unknown error');
+    });
+  }
+
+  // Per-site settings profile
+  if (host) {
+    $('siteProfileHost').textContent = host;
+    chrome.storage.sync.get({ sfaSiteOverrides: {} }, (l) => {
+      activeHost = host;
+      siteProfileOn = !!(l.sfaSiteOverrides || {})[host];
+      $('siteProfile').checked = siteProfileOn;
+    });
+    $('siteProfile').addEventListener('change', (e) => {
+      siteProfileOn = e.target.checked;
+      chrome.storage.sync.get({ sfaSiteOverrides: {}, ...Object.fromEntries(SITE_OVERRIDE_KEYS.map((k) => [k, DEFAULTS[k]])) }, (l) => {
+        const all = l.sfaSiteOverrides || {};
+        if (siteProfileOn) {
+          // start the site's profile from whatever's in effect globally right now
+          all[host] = Object.fromEntries(SITE_OVERRIDE_KEYS.map((k) => [k, l[k]]));
+        } else {
+          delete all[host];
+        }
+        chrome.storage.sync.set({ sfaSiteOverrides: all });
+      });
+    });
+  } else {
+    document.querySelector('.sec:has(#siteProfile)')?.style.setProperty('display', 'none');
+  }
 })();
 
 $('scanBtn').addEventListener('click', async () => {
@@ -165,4 +223,6 @@ chrome.storage.onChanged.addListener((c, area) => {
   for (const k in SELECTS) if (c[k]) $(k).value = String(c[k].newValue);
   if (c.depth) setDepth(c.depth.newValue);
   if (c.bestColor) setSwatch(c.bestColor.newValue);
+  if (c.hintElo) setHintElo(c.hintElo.newValue);
+  if (c.hintMode) syncHintEloRow(c.hintMode.newValue);
 });

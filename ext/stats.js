@@ -9,8 +9,8 @@
   const RC = { brilliant: '#26c2a3', great: '#749bbf', best: '#81b64c', excellent: '#96bc4b', good: '#96af8b', book: '#a88865', inaccuracy: '#f7c631', mistake: '#ffa459', miss: '#ff7769', blunder: '#fa412d' };
   const RL = { brilliant: 'Brilliant', great: 'Great', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder' };
   const ORDER = Object.keys(RC);
-  const TAG_LABEL = { hangingPiece: 'Free piece', fork: 'Fork', pin: 'Pin', skewer: 'Skewer', discoveredCheck: 'Discovered check' };
-  const TAG_ICON = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥' };
+  const TAG_LABEL = { hangingPiece: 'Free piece', fork: 'Fork', pin: 'Pin', skewer: 'Skewer', discoveredCheck: 'Discovered check', discoveredAttack: 'Discovered attack' };
+  const TAG_ICON = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥', discoveredAttack: '👁️' };
 
   let games = [], puzzles = [], streak = {}, rep = {}, activity = {}, patterns = {}, range = 30, repSide = 'all';
 
@@ -246,6 +246,45 @@
   // redraw the mini boards when your Chess.com board or pieces change
   if (SKIN) SKIN.onChange(() => { try { if (rep) renderRep(); } catch (_) {} });
   $('clear').addEventListener('click', () => { if (confirm('Clear your reviewed-game history? Puzzles and your repertoire are kept.')) chrome.storage.local.set({ sfaGames: [] }); });
+
+  // ---------------------------------------------------------------- export / import everything
+  // A full backup: every setting (sync) plus every bit of stats/history (local) in one JSON file,
+  // so it can be moved to another computer or restored after a reinstall.
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  $('exportData').addEventListener('click', () => {
+    chrome.storage.sync.get(null, (syncAll) => {
+      chrome.storage.local.get(null, (localAll) => {
+        const payload = { kind: 'stockfish-arrow-backup', version: 1, exportedAt: Date.now(), sync: syncAll, local: localAll };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const d = new Date();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `stockfish-arrow-backup-${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      });
+    });
+  });
+  $('importData').addEventListener('click', () => $('importDataFile').click());
+  $('importDataFile').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      let payload;
+      try { payload = JSON.parse(reader.result); } catch (_) { alert("That file isn't valid JSON."); return; }
+      if (!payload || payload.kind !== 'stockfish-arrow-backup') { alert("That doesn't look like a Stockfish Arrow backup file."); return; }
+      if (!confirm('Import this backup? Your current settings, games, puzzles and repertoire will be overwritten with what\u2019s in the file.')) return;
+      const tasks = [];
+      if (payload.sync && typeof payload.sync === 'object') tasks.push(new Promise((res) => chrome.storage.sync.set(payload.sync, res)));
+      if (payload.local && typeof payload.local === 'object') tasks.push(new Promise((res) => chrome.storage.local.set(payload.local, res)));
+      Promise.all(tasks).then(() => { alert('Backup imported. Reloading\u2026'); location.reload(); });
+    };
+    reader.readAsText(file);
+  });
 
   // ---------------------------------------------------------------- PGN batch import
   // Adds games you played elsewhere (or imported from a site export) into your history for

@@ -14,9 +14,13 @@
   const Tactics = globalThis.SFA_Tactics;
   const OPENINGS = globalThis.SFA_OPENINGS || {};
   const SITE = location.hostname.includes('lichess') ? 'lichess' : /(^|\.)chess\.com$/.test(location.hostname) ? 'chesscom' : 'generic';
+  const HOST = location.hostname;
+  // settings that make sense to vary by site (look/feel), not ones that'd be confusing split
+  // per-site (enabled, depth, side, etc. stay global)
+  const SITE_OVERRIDE_KEYS = ['arrowTheme', 'panelTheme', 'naturalStyle', 'hintMode', 'hintElo', 'bestColor', 'arrowMode'];
   const DEFAULTS = {
     enabled: true, depth: 16, multipv: 1, side: 'auto', showEval: true, explain: true, threats: true, arrowMode: 'both', naturalStyle: 'popular', winVideo: true, clockAwareness: true, blunderGuard: true, opponentScouting: true, moveTiming: true,
-    hintMode: 'full', hover: true, trainer: true, sounds: true, speakBlunders: false, reviewDepth: 12,
+    hintMode: 'full', hintElo: 1200, hover: true, trainer: true, sounds: true, speakBlunders: false, reviewDepth: 12,
     arrowTheme: 'neon', panelTheme: 'site', fxComet: true, fxSparkles: true, fxGhost: true, fxOutline: true, fxBoard: true, fxSound: true, fxVol: 70, bestColor: '',
   };
   // ---------------------------------------------------------------- regional opening picker
@@ -161,19 +165,28 @@
   chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && c.engineName) engineName = c.engineName.newValue; });
 
   // ---------------------------------------------------------------- settings
-  chrome.storage.sync.get(DEFAULTS, (s) => {
-    settings = { ...DEFAULTS, ...s };
+  let siteOverrides = {}, baseSettings = { ...DEFAULTS };
+  function applySiteOverride() {
+    settings = { ...baseSettings, ...(siteOverrides[HOST] || {}) };
+  }
+  chrome.storage.sync.get({ ...DEFAULTS, sfaSiteOverrides: {} }, (s) => {
+    siteOverrides = s.sfaSiteOverrides || {};
+    delete s.sfaSiteOverrides;
+    baseSettings = { ...DEFAULTS, ...s };
+    applySiteOverride();
     if (globalThis.SFA_SFX) globalThis.SFA_SFX.volume((settings.fxVol ?? 70) / 100);
     refresh(true);
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'sync') return;
-    for (const k in changes) settings[k] = changes[k].newValue;
+    if ('sfaSiteOverrides' in changes) siteOverrides = changes.sfaSiteOverrides.newValue || {};
+    for (const k in changes) if (k !== 'sfaSiteOverrides') baseSettings[k] = changes[k].newValue;
+    applySiteOverride();
     if ('fxVol' in changes && globalThis.SFA_SFX) globalThis.SFA_SFX.volume((settings.fxVol ?? 70) / 100);
     if ('fxBoard' in changes && settings.fxBoard === false && globalThis.SFA_VFX) globalThis.SFA_VFX.clear();
     const engineChanged = ['depth', 'multipv', 'side', 'enabled'].some((k) => k in changes);
     if ('explain' in changes || 'threats' in changes) explKey = '';
-    if (['arrowTheme', 'fxComet', 'fxSparkles', 'fxGhost', 'bestColor', 'hintMode'].some((k) => k in changes)) { arrowSig = ''; lastHintKey = ''; }
+    if (['arrowTheme', 'fxComet', 'fxSparkles', 'fxGhost', 'bestColor', 'hintMode', 'hintElo'].some((k) => k in changes) || 'sfaSiteOverrides' in changes) { arrowSig = ''; lastHintKey = ''; }
     if ('trainer' in changes) trainerCache.fen = '';
     if ('hover' in changes) hoverClear();
     refresh(engineChanged);
@@ -490,18 +503,28 @@
       const myResult = (g) => (g.result === '1/2-1/2' ? 'draw' : (g.result === '1-0') === (g.side === 'w') ? 'win' : g.result === '*' ? null : 'loss');
       let wins = 0, losses = 0, draws = 0, accSum = 0, accN = 0;
       const openings = {};
+      let lowTimeBad = 0, lowTimeTotal = 0;
       for (const g of games) {
         const r = myResult(g);
         if (r === 'win') wins++; else if (r === 'loss') losses++; else if (r === 'draw') draws++;
         const myAcc = g.acc && g.acc[g.side];
         if (myAcc != null) { accSum += myAcc; accN++; }
         if (g.opening) openings[g.opening] = (openings[g.opening] || 0) + 1;
+        // your own time-pressure record specifically against this opponent (reuses the per-game
+        // timeEntries Game Review already stores -- not the opponent's clock, yours)
+        for (const e of g.timeEntries || []) {
+          if (e.left == null || e.left > 30) continue; // "low time" threshold, matches the Stats page's bucket
+          lowTimeTotal++;
+          if (e.cls === 'mistake' || e.cls === 'blunder' || e.cls === 'miss') lowTimeBad++;
+        }
       }
       const topOpening = Object.entries(openings).sort((a, b) => b[1] - a[1])[0];
       scoutCard = {
         name: oppName, games: games.length, wins, losses, draws,
         avgAcc: accN ? accSum / accN : null,
         topOpening: topOpening ? topOpening[0] : null,
+        // only surface this when there's a real, sizeable pattern, not noise from one or two moves
+        lowTimeRate: lowTimeTotal >= 6 ? Math.round((lowTimeBad / lowTimeTotal) * 100) : null,
       };
       if (pos) renderDock();
     });
@@ -1629,7 +1652,8 @@
     const shown = settings.multipv || 1;
     const timing = best ? moveTimingVerdict() : null;
     const timingTxt = timing === 'settled' ? ' · ✅ good time to move' : timing === 'shifting' ? ' · 🤔 still shifting — worth more time' : '';
-    $d('.sfa-opts-depth').textContent = !settings.enabled ? 'Engine off' : `depth=${best ? best.depth : 0} | ${engineName}${timingTxt}`;
+    const ratedTxt = settings.hintMode === 'rated' ? ` · 🎯 ~${settings.hintElo || 1200}-rated move` : '';
+    $d('.sfa-opts-depth').textContent = !settings.enabled ? 'Engine off' : `depth=${best ? best.depth : 0} | ${engineName}${timingTxt}${ratedTxt}`;
     dock.classList.toggle('sfa-off', !settings.enabled);
 
     // blunder guard alert — shown above every tab, since it needs to be seen whatever you're looking at
@@ -1811,7 +1835,8 @@
       const rec = `${scoutCard.wins}W ${scoutCard.losses}L${scoutCard.draws ? ` ${scoutCard.draws}D` : ''}`;
       const accTxt = scoutCard.avgAcc != null ? ` · your avg accuracy ${scoutCard.avgAcc.toFixed(1)}` : '';
       const openTxt = scoutCard.topOpening ? ` · most seen: ${esc(scoutCard.topOpening)}` : '';
-      h += `<div class="sfa-x sfa-x-scout"><span class="sfa-x-ic">🔎</span><div><b>Scouting: ${esc(scoutCard.name)}</b><span>${scoutCard.games} game${scoutCard.games === 1 ? '' : 's'} before — ${rec}${accTxt}${openTxt}</span></div></div>`;
+      const timeTxt = scoutCard.lowTimeRate != null && scoutCard.lowTimeRate >= 35 ? ` · ${scoutCard.lowTimeRate}% of your low-time moves vs. them have slipped — worth slowing down` : '';
+      h += `<div class="sfa-x sfa-x-scout"><span class="sfa-x-ic">🔎</span><div><b>Scouting: ${esc(scoutCard.name)}</b><span>${scoutCard.games} game${scoutCard.games === 1 ? '' : 's'} before — ${rec}${accTxt}${openTxt}${timeTxt}</span></div></div>`;
     }
     if (threat && threat.fen === pos.fen && settings.threats !== false) {
       const what = threat.mate ? `mate in ${threat.mate}` : `about ${(threat.gain / 100).toFixed(1)} pawns`;
@@ -1877,8 +1902,11 @@
   function liveMultipv() {
     const base = Math.max(2, settings.multipv || 1);
     const mode = settings.arrowMode || 'both';
-    if (mode !== 'best' && settings.naturalStyle && settings.naturalStyle !== 'popular') return Math.max(base, 4);
-    return base;
+    let n = base;
+    if (mode !== 'best' && settings.naturalStyle && settings.naturalStyle !== 'popular') n = Math.max(n, 4);
+    // the rating-matched picker needs a handful of real candidate lines to choose among, not just the top one
+    if (settings.hintMode === 'rated') n = Math.max(n, 5);
+    return n;
   }
   function resumeLive() {
     liveWaiting = false;
@@ -2059,6 +2087,44 @@
   let revealed = false; // in "hint first" mode the move only shows after you ask for it
   const hintHidden = () => settings.hintMode === 'hint' && !revealed;
   function reveal() { revealed = true; render(); }
+
+  // ---------------------------------------------------------------- rating-matched hint
+  // Instead of always drawing the engine's true best move, pick among the top candidate lines the
+  // way a player near a chosen rating plausibly would: add rating-scaled random noise to each
+  // line's eval and take whichever one comes out on top. Lower rating = more noise = a stronger
+  // chance of landing on a merely-good move instead of THE move. Cached per-position so the arrow
+  // doesn't jitter between renders of the same position.
+  let ratedCache = { fen: '', elo: 0, uci: null };
+  function gaussianNoise() {
+    let u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  function ratedNoiseCp(elo) {
+    const t = Math.max(0, Math.min(1, (elo - 400) / (2800 - 400)));
+    return 230 * Math.pow(1 - t, 1.6); // ~230cp of noise at 400, tapering to ~0 near 2800
+  }
+  function lineCp(l) {
+    if (!l) return null;
+    if (l.mate != null) return l.mate > 0 ? 100000 - l.mate : -100000 - l.mate;
+    return l.cp || 0;
+  }
+  function ratedMoveFor(fen) {
+    const elo = settings.hintElo || 1200;
+    if (ratedCache.fen === fen && ratedCache.elo === elo) return ratedCache.uci;
+    const noise = ratedNoiseCp(elo);
+    let bestUci = null, bestScore = -Infinity;
+    for (let k = 1; k <= 5; k++) {
+      const l = lines[k];
+      if (!l || !l.pv || !l.pv[0]) continue;
+      const score = lineCp(l) + gaussianNoise() * noise;
+      if (score > bestScore) { bestScore = score; bestUci = l.pv[0]; }
+    }
+    const uci = bestUci || (lines[1] && lines[1].pv[0]) || null;
+    ratedCache = { fen, elo, uci };
+    return uci;
+  }
 
   // ---------------------------------------------------------------- line player
   // Steps through the engine's best line on the board: arrows for each move, ghosts of the moved
@@ -2724,7 +2790,7 @@
       setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     }, 'image/png');
   }
-  const TAG_ICON_SHARE = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥' };
+  const TAG_ICON_SHARE = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥', discoveredAttack: '👁️' };
 
   // ---------------------------------------------------------------- PGN export
   function exportPgn() {
@@ -2941,6 +3007,9 @@
     // move than be shown the computer-optimal one every time.
     const mode = settings.arrowMode || 'both';
     const engineBest = lines[1] && lines[1].pv[0];
+    const ratedPick = settings.hintMode === 'rated' ? ratedMoveFor(pos.fen) : null;
+    const ratedDiffers = !!(ratedPick && engineBest && ratedPick !== engineBest);
+    const primaryBest = ratedPick || engineBest;
     const nat = mode !== 'best' && engineBest ? naturalMoveFor(pos.fen) : null;
     const list = [];
     const pushThreat = () => {
@@ -2957,23 +3026,25 @@
         if (k === 1) pushThreat();
         if (!l || !l.pv[0]) continue;
         const best = k === 1;
+        const rated = best && ratedDiffers;
         list.push({
-          uci: l.pv[0],
-          color: best ? bestColorFor(cls) : (PALETTES[settings.arrowTheme] || [0].concat(ARROW_ALT))[k - 1],
+          uci: best ? primaryBest : l.pv[0],
+          color: best ? (rated ? '#e0a830' : bestColorFor(cls)) : (PALETTES[settings.arrowTheme] || [0].concat(ARROW_ALT))[k - 1],
           opacity: best ? 0.95 : 0.7,
           width: best ? 17 : 12,
           best,
           rank: k,
+          rated: rated || undefined,
         });
       }
-      if (mode === 'both' && nat && nat !== engineBest) list.push({ uci: nat, color: '#1fe8e8', opacity: 0.9, width: 13, natural: true });
+      if (mode === 'both' && nat && nat !== primaryBest) list.push({ uci: nat, color: '#1fe8e8', opacity: 0.9, width: 13, natural: true });
     }
     if (view === 'explorer' && explorerPreview) list.push({ uci: explorerPreview, color: '#4a90d9', opacity: 0.85, width: 14, explorer: true });
     setArrows(list);
     const usingNatural = mode === 'natural' && !!nat;
-    const bm = usingNatural ? nat : engineBest;
-    const effectiveCls = usingNatural ? null : cls; // a quality badge (Brilliant!, Great) only ever describes the engine's own line
-    const primaryColor = usingNatural ? '#1fe8e8' : bestColorFor(effectiveCls);
+    const bm = usingNatural ? nat : primaryBest;
+    const effectiveCls = usingNatural || ratedDiffers ? null : cls; // a quality badge (Brilliant!, Great) only ever describes the engine's own line, never a rating-matched substitute
+    const primaryColor = usingNatural ? '#1fe8e8' : ratedDiffers ? '#e0a830' : bestColorFor(effectiveCls);
     renderHints(bm, effectiveCls);
     if (settings.fxOutline === false) setPieceGlow(null);
     else setPieceGlow(bm ? bm.slice(0, 2) : null, primaryColor, bm && pieceElAt(bm.slice(2, 4)) ? bm.slice(2, 4) : null);

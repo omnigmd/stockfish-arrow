@@ -5,6 +5,27 @@
 const OFFSCREEN_URL = 'offscreen.html';
 let creatingOffscreen = null;
 
+// ---------------------------------------------------------------- update badge
+// A small dot on the toolbar icon after an update, so "what's new" is noticeable instead of only
+// found by chance on the GitHub Pages site. Clears itself the moment the popup is opened.
+const CURRENT_VERSION = chrome.runtime.getManifest().version;
+chrome.storage.local.get({ sfaLastSeenVersion: '' }, (l) => {
+  if (l.sfaLastSeenVersion && l.sfaLastSeenVersion !== CURRENT_VERSION) {
+    chrome.action.setBadgeText({ text: '•' });
+    chrome.action.setBadgeBackgroundColor({ color: '#81b64c' });
+  }
+});
+chrome.runtime.onInstalled.addListener((d) => {
+  if (d.reason === 'update' || d.reason === 'install') {
+    chrome.storage.local.get({ sfaLastSeenVersion: '' }, (l) => {
+      if (l.sfaLastSeenVersion !== CURRENT_VERSION) {
+        chrome.action.setBadgeText({ text: '•' });
+        chrome.action.setBadgeBackgroundColor({ color: '#81b64c' });
+      }
+    });
+  }
+});
+
 async function ensureOffscreen() {
   if (chrome.offscreen.hasDocument && (await chrome.offscreen.hasDocument())) return;
   if (creatingOffscreen) return creatingOffscreen;
@@ -72,6 +93,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'activate-here') {
     activateHere(msg.tabId).then(sendResponse);
     return true;
+  }
+
+  // From the popup, the instant it opens: clear the "what's new" badge and remember this version
+  if (msg.type === 'seen-version') {
+    chrome.action.setBadgeText({ text: '' });
+    chrome.storage.local.set({ sfaLastSeenVersion: CURRENT_VERSION });
+    return;
   }
 
   // From the scanner: a screenshot of the visible part of its tab

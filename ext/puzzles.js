@@ -9,7 +9,7 @@
   const $ = (id) => document.getElementById(id);
   const boardEl = $('board'), arrowsEl = $('arrows');
   const CLS = { mistake: ['Mistake', '#ffa459'], blunder: ['Blunder', '#fa412d'], miss: ['Miss', '#ff7769'] };
-  const TAG_ICON = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥' };
+  const TAG_ICON = { hangingPiece: '🎁', fork: '🔱', pin: '📌', skewer: '🗡️', discoveredCheck: '💥', discoveredAttack: '👁️' };
 
   const GAME = new URLSearchParams(location.search).get('game');
   let all = [], filter = GAME ? 'game' : 'all', idx = 0;
