@@ -666,6 +666,34 @@
     for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if (grid[r][f] === k) return true;
     return false;
   }
+  // Rebuilds grid[rank][file] from a FEN placement field — the inverse of gridToPlacement, used
+  // to compare this tick's board against the last position we were sure of.
+  function placementToGrid(placement) {
+    const grid = emptyGrid();
+    const rows = placement.split('/');
+    for (let i = 0; i < 8; i++) {
+      const r = 7 - i; // row 0 of the FEN string is rank 8
+      let f = 0;
+      for (const c of rows[i] || '') {
+        if (/[1-8]/.test(c)) f += +c;
+        else { grid[r][f] = c; f++; }
+      }
+    }
+    return grid;
+  }
+  // When the board-only fallback is all we have, a two-square pawn push should still register as
+  // one — otherwise the engine can be blind to a legal en-passant capture that's actually on the
+  // board right now, which is a real (if rare) correctness gap, not just a style nit.
+  function guessEnPassant(g, lastTo) {
+    if (!lastTo || !pos) return '-';
+    const [file, rank] = lastTo;
+    const piece = g[rank][file];
+    if (piece !== 'P' && piece !== 'p') return '-';
+    const prev = placementToGrid(placementOf(pos.fen));
+    if (piece === 'P' && rank === 3 && prev[1][file] === 'P' && !g[1][file] && !g[2][file]) return 'abcdefgh'[file] + '3';
+    if (piece === 'p' && rank === 4 && prev[6][file] === 'p' && !g[6][file] && !g[5][file]) return 'abcdefgh'[file] + '6';
+    return '-';
+  }
   function guessFen(state) {
     const g = state.grid;
     if (!findKing(g, 'K') || !findKing(g, 'k')) return null;
@@ -678,8 +706,15 @@
     if (g[0][4] === 'K') { if (g[0][7] === 'R') castle += 'K'; if (g[0][0] === 'R') castle += 'Q'; }
     if (g[7][4] === 'k') { if (g[7][7] === 'r') castle += 'k'; if (g[7][0] === 'r') castle += 'q'; }
     const placement = gridToPlacement(g);
+    let ep = '-';
+    try { ep = guessEnPassant(g, state.lastTo); } catch (_) {}
+    // Half-move/fullmove counters stay hardcoded at 0 1 deliberately, same as before: we can't
+    // reliably tell a pawn push from a piece move from the grid alone in this fallback path, so
+    // guessing at them risks a wrong 50-move-rule draw call, which is worse than the counters
+    // just being cosmetically off. The en-passant square above is the one fallback-FEN field we
+    // can always get right, since a double pawn push is unambiguous from the grid alone.
     for (const side of [stm, stm === 'w' ? 'b' : 'w']) {
-      const fen = `${placement} ${side} ${castle || '-'} - 0 1`;
+      const fen = `${placement} ${side} ${castle || '-'} ${ep} 0 1`;
       try { new Chess(fen); return fen; } catch (_) {} // chess.js rejects impossible positions (e.g. wrong side in check)
     }
     return null;
@@ -3243,7 +3278,22 @@
     render();
   }
 
+  // Board reading has to survive whatever a site's markup throws at it, forever, on every tab,
+  // for as long as the tab is open. A single uncaught exception inside the real reader — a null
+  // deref from a half-updated DOM, a site's own script fighting us for the same frame, anything
+  // we didn't anticipate — must never kill the surrounding loop, or the extension goes silent
+  // until the page is reloaded with no way for the user to know why. So `refresh` is a thin,
+  // never-throwing shell around the real logic in `refreshImpl`.
+  let lastGoodRefresh = Date.now();
   function refresh(force) {
+    try {
+      refreshImpl(force);
+      lastGoodRefresh = Date.now();
+    } catch (e) {
+      console.error('[Stockfish Arrow] board read failed, recovering on the next tick', e);
+    }
+  }
+  function refreshImpl(force) {
     if (!settings.enabled) {
       if (pos) chrome.runtime.sendMessage({ type: 'stop' }).catch(() => {});
       clearPosition();
@@ -3340,12 +3390,21 @@
     });
     observer.observe(boardEl, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style'] });
   }
+  // Chrome throttles timers hard in a background tab, so the poll loop below can fall minutes
+  // behind while you're tabbed away. The instant you come back, force a fresh read right away
+  // rather than waiting for a throttled timer to eventually catch up — the whole point of the
+  // extension is that the arrow is right the moment you're looking at it.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
   // Same back-off as the layer loop above: a safety-net poll every 400ms is fine on chess.com/
   // lichess where a board is essentially always there, but on a generic page under a broad
   // manifest match most tabs never have one, so we slow way down after a few seconds of nothing.
   let pollIdleSince = 0;
   (function poll() {
-    refresh(false);
+    // The observer already reacts within ~30ms of any real DOM change; if one just ran, this
+    // tick's own board read would only re-read the same, unchanged DOM. Skipping it cuts the
+    // redundant work in half on busy pages without weakening the safety net at all, since the
+    // net is only there for changes the observer missed, not for change it only just caught.
+    if (Date.now() - lastGoodRefresh > 150) refresh(false);
     const present = boardEl && document.contains(boardEl);
     let delay = 400;
     if (SITE === 'generic') {
