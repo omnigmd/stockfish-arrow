@@ -336,7 +336,16 @@
       const x = Math.floor(ox + (i + 0.5) * side / N), y = Math.floor(oy + (j + 0.5) * side / N);
       out[j * N + i] = x >= x0 && x <= x1 && y >= y0 && y <= y1 ? get(x, y) : 0;
     }
-    return { v: out, w: bw / S, h: bh / S };
+    // How much the silhouette narrows from base to crown: a rook stays blocky (little taper,
+    // flat crenellated top), a bishop tapers sharply to a point/ball. This is a much stronger
+    // rook-vs-bishop signal than raw overlap, which both can satisfy almost equally at this
+    // resolution.
+    const band = Math.max(1, Math.floor(N / 3));
+    let topW = 0, botW = 0;
+    for (let j = 0; j < band; j++) { let r = 0; for (let i = 0; i < N; i++) r += out[j * N + i]; topW += r; }
+    for (let j = N - band; j < N; j++) { let r = 0; for (let i = 0; i < N; i++) r += out[j * N + i]; botW += r; }
+    const taper = botW > 0.5 ? Math.min(1, topW / botW) : 0;
+    return { v: out, w: bw / S, h: bh / S, taper };
   }
 
   // Templates from piece images (anything drawable): {K:[sil..], Q:[..], ...}
@@ -358,7 +367,8 @@
     for (let i = 0; i < a.v.length; i++) { const x = a.v[i], y = b.v[i]; inter += Math.min(x, y); uni += Math.max(x, y); }
     const iou = uni ? inter / uni : 0;
     const shape = 1 - Math.min(1, Math.abs(a.h - b.h) * 1.6 + Math.abs(a.w / a.h - b.w / b.h) * 0.8);
-    return iou * 0.75 + shape * 0.25;
+    const taper = 1 - Math.min(1, Math.abs((a.taper || 0) - (b.taper || 0)) * 1.3);
+    return iou * 0.6 + shape * 0.2 + taper * 0.2;
   }
   function typeScores(cell, templates) {
     const out = {};
@@ -468,6 +478,32 @@
         best.q.color = best.q.color === 'w' ? 'b' : 'w';
         assign = best.a;
       }
+    }
+    // Second repair pass, for type rather than colour: a lookalike pair (rook/bishop is the
+    // classic one at this resolution) can both score highest for the wrong piece, which shows
+    // up as an impossible count (three bishops and one rook, say) rather than a flagged colour.
+    // Re-try the swap that badness() already knows how to score, but only among pieces whose
+    // top two type scores were genuinely close - a confident read is never overridden.
+    for (let round = 0; round < 3; round++) {
+      const cur = badness(assign);
+      if (cur <= 0) break;
+      const cands = [];
+      for (const [q, t] of assign) {
+        if (t === 'K') continue;
+        const entries = Object.entries(q.scores).filter(([k]) => k !== 'K' && k !== t).sort((a, b) => b[1] - a[1]);
+        if (!entries.length) continue;
+        cands.push({ q, t, alt: entries[0][0], margin: Math.abs(q.scores[t] - entries[0][1]) });
+      }
+      cands.sort((a, b) => a.margin - b.margin);
+      let best = null, bestBad = cur;
+      for (const c of cands.slice(0, 10)) {
+        assign.set(c.q, c.alt);
+        const b = badness(assign);
+        if (b < bestBad - 0.5) { bestBad = b; best = c; }
+        assign.set(c.q, c.t);
+      }
+      if (!best) break;
+      assign.set(best.q, best.alt);
     }
     const board = Array.from({ length: 8 }, () => Array(8).fill(null));
     let conf = 0;
