@@ -513,22 +513,38 @@
     return c;
   }
   // Find the move (or two moves, if a scan was missed) that best explains the new picture.
+  // `ch` is sometimes an illegal position on purpose (scan.js keeps one around, via
+  // skipValidation, rather than giving up outright when recognition misses a king — see
+  // startFrom/editDone there). Every reconstruction below has to tolerate that: the strict
+  // constructor throws on an illegal FEN even when it's just re-parsing ch's own current
+  // position, which used to crash every single tick once that state was reached. Using
+  // skipValidation here — and catching defensively on top of that — means a bad base position
+  // just produces a worse (or no) candidate move, never an exception that kills the whole scan.
+  function safeFrom(C, fen) {
+    try { return new C(fen, { skipValidation: true }); } catch (_) { return null; }
+  }
   function track(ch, cells, flipped, model) {
     const base = cost(ch, cells, flipped, model);
     if (base === 0) return { moves: [], cost: 0 };
     let best = { moves: null, cost: base };
     const fen = ch.fen();
     const C = ch.constructor;
-    for (const m of ch.moves({ verbose: true })) {
-      const a = new C(fen);
-      a.move({ from: m.from, to: m.to, promotion: 'q' });
+    let baseMoves = [];
+    try { baseMoves = ch.moves({ verbose: true }); } catch (_) {}
+    for (const m of baseMoves) {
+      const a = safeFrom(C, fen);
+      if (!a) continue;
+      try { a.move({ from: m.from, to: m.to, promotion: 'q' }); } catch (_) { continue; }
       const ca = cost(a, cells, flipped, model);
       if (ca < best.cost - 0.01) best = { moves: [m.from + m.to + (m.promotion ? 'q' : '')], cost: ca };
       if (ca > 0 && base >= 2) {
         const fa = a.fen();
-        for (const m2 of a.moves({ verbose: true })) {
-          const b = new C(fa);
-          b.move({ from: m2.from, to: m2.to, promotion: 'q' });
+        let aMoves = [];
+        try { aMoves = a.moves({ verbose: true }); } catch (_) {}
+        for (const m2 of aMoves) {
+          const b = safeFrom(C, fa);
+          if (!b) continue;
+          try { b.move({ from: m2.from, to: m2.to, promotion: 'q' }); } catch (_) { continue; }
           const cb = cost(b, cells, flipped, model);
           if (cb < best.cost - 0.51) best = { moves: [m.from + m.to + (m.promotion ? 'q' : ''), m2.from + m2.to + (m2.promotion ? 'q' : '')], cost: cb };
         }

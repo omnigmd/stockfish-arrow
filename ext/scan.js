@@ -316,7 +316,16 @@
       if (sig !== lastSig) { lastSig = sig; return; }
       if (sig === stableSig && ch) return;
       stableSig = sig;
-      if (!ch) { if (startFrom(cells)) analyse(); return; }
+      // `ch` can be a deliberately-illegal position (missing a king — recognition missed it, or
+      // a manual edit left it that way) that scan.js keeps around with skipValidation rather than
+      // giving up. Tracking moves against a broken base can never recover on its own, so instead
+      // of limping along forever, treat it exactly like having no position at all: run full
+      // recognition again. The learned model from this site usually gets it right the second
+      // time, which is the self-healing "always fix the pieces" path rather than requiring the
+      // user to open ✎ Fix by hand.
+      const placement = ch && ch.fen().split(' ')[0];
+      const brokenBase = ch && (!placement.includes('K') || !placement.includes('k'));
+      if (!ch || brokenBase) { if (startFrom(cells)) analyse(); return; }
       if (V.isStart(cells) && ch.history().length + (ch.fen().split(' ')[5] | 0) > 2 && V.cost(ch, cells, flipped, model) > 0) {
         startFrom(cells); analyse(); return;
       }
